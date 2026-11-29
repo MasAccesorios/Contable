@@ -2624,6 +2624,7 @@ $function$;
 CREATE OR REPLACE FUNCTION public.procesar_salida_inventario_fifo(p_detalles jsonb, p_origen_movimiento text, p_permitir_negativos boolean DEFAULT false)
  RETURNS jsonb
  LANGUAGE plpgsql
+ SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
 DECLARE
     v_producto_id BIGINT;
@@ -2638,17 +2639,23 @@ DECLARE
     v_item JSONB;
     v_costo_total_venta NUMERIC := 0;
 BEGIN
+    IF p_detalles IS NULL OR jsonb_typeof(p_detalles) <> 'array' OR jsonb_array_length(p_detalles) = 0 THEN
+        RAISE EXCEPTION 'procesar_salida_inventario_fifo requiere al menos un ítem en p_detalles.';
+    END IF;
+
     IF NOT p_permitir_negativos THEN
         FOR v_item IN SELECT * FROM jsonb_array_elements(p_detalles)
         LOOP
             DECLARE
                 v_stock_disp NUMERIC;
                 v_qty_pedida NUMERIC := (v_item->>'cantidad')::NUMERIC;
-                v_prod_id BIGINT := (v_item->>'producto_id')::BIGINT;
+                v_prod_id BIGINT := COALESCE(NULLIF(v_item->>'producto_id', ''), NULLIF(v_item->>'productoId', ''))::BIGINT;
                 v_mpu NUMERIC;
                 v_prod_check BIGINT;
             BEGIN
-                IF v_prod_id IS NULL THEN CONTINUE; END IF;
+                IF v_prod_id IS NULL OR v_prod_id <= 0 OR v_qty_pedida IS NULL OR v_qty_pedida <= 0 THEN
+                    RAISE EXCEPTION 'Ítem inválido en procesar_salida_inventario_fifo (producto_id=%, cantidad=%): %', v_prod_id, v_qty_pedida, v_item;
+                END IF;
 
                 SELECT metros_por_unidad INTO v_mpu FROM nanocarbon_factores_corte WHERE producto_id = v_prod_id;
                 IF v_mpu IS NOT NULL THEN
@@ -2675,11 +2682,11 @@ BEGIN
 
     FOR v_item IN SELECT * FROM jsonb_array_elements(p_detalles)
     LOOP
-        v_producto_id := (v_item->>'producto_id')::BIGINT;
+        v_producto_id := COALESCE(NULLIF(v_item->>'producto_id', ''), NULLIF(v_item->>'productoId', ''))::BIGINT;
         v_qty_original := (v_item->>'cantidad')::NUMERIC;
 
-        IF v_producto_id IS NULL THEN
-            CONTINUE;
+        IF v_producto_id IS NULL OR v_producto_id <= 0 OR v_qty_original IS NULL OR v_qty_original <= 0 THEN
+            RAISE EXCEPTION 'Ítem inválido en procesar_salida_inventario_fifo (producto_id=%, cantidad=%): %', v_producto_id, v_qty_original, v_item;
         END IF;
 
         SELECT metros_por_unidad INTO v_metros_por_unidad

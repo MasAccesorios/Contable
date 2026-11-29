@@ -14,13 +14,22 @@ export const InventarioUtils = {
      * Ahora ejecuta directamente el RPC transaccional en PostgreSQL.
      */
     async calcularSalidaInventario(detallesOriginales, lotesCache = null, productosCache = null, origenDocumento = null) {
+        if (!Array.isArray(detallesOriginales) || detallesOriginales.length === 0) {
+            return { success: false, error: 'No hay ítems para descontar de inventario.' };
+        }
+
         // Normalizar a snake_case: algunos módulos (ej. ventas.js) envían productoId (camelCase)
         // y el RPC procesar_salida_inventario_fifo lee producto_id (snake_case).
-        const detallesParaRpc = (detallesOriginales || []).map(d => ({
+        const detallesParaRpc = detallesOriginales.map(d => ({
             ...d,
             producto_id: parseInt(d.producto_id ?? d.productoId, 10) || null,
             cantidad: parseFloat(d.cantidad) || 0
         }));
+
+        const itemInvalido = detallesParaRpc.find(d => !d.producto_id || d.producto_id <= 0 || d.cantidad <= 0);
+        if (itemInvalido) {
+            return { success: false, error: 'Ítem inválido al procesar inventario (producto_id o cantidad faltante).' };
+        }
 
         let { data: response, error } = await supabase.rpc('procesar_salida_inventario_fifo', {
             p_detalles: detallesParaRpc,
