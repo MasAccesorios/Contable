@@ -759,8 +759,8 @@ export const DashboardModule = {
                             </div>
                         </td>
                         <td class="py-2.5 px-3 text-muted" style="font-size: 12px; white-space: nowrap;">${f.fecha || '---'}</td>
-                        <td class="py-2.5 px-3 text-end fw-bold text-main tabular-nums">${formatMoney(total)}</td>
-                        <td class="py-2.5 px-3 text-end tabular-nums text-muted">${saldo > 0 ? formatMoney(saldo) : '<span class="text-success">$0</span>'}</td>
+                        <td class="py-2.5 px-3 text-end fw-bold text-main tabular-nums" style="white-space: nowrap;">${formatMoney(total)}</td>
+                        <td class="py-2.5 px-3 text-end tabular-nums text-muted" style="white-space: nowrap;">${saldo > 0 ? formatMoney(saldo) : '<span class="text-success">$0</span>'}</td>
                         <td class="py-2.5 px-3 text-center">
                             <span class="status-pill ${badgeClass}">
                                 <span class="pill-dot"></span>

@@ -463,13 +463,13 @@ export const AnalisisNanocarbonTemplates = {
                     </td>
 
                     <!-- Columna 4: Precios (Venta y Costo) -->
-                    <td class="py-2.5 px-3 text-end">
+                    <td class="py-2.5 px-3 text-end" style="white-space: nowrap;">
                         <div class="fw-bold text-dark tnum" style="font-size: 13.5px;">${precioVenta}</div>
-                        <div class="text-muted small">Costo: ${costoBase}</div>
+                        <div class="text-muted small tnum">Costo: ${costoBase}</div>
                     </td>
 
                     <!-- Columna 5: Rentabilidad y Margen -->
-                    <td class="py-2.5 px-3 text-end">
+                    <td class="py-2.5 px-3 text-end" style="white-space: nowrap;">
                         <div class="fw-bold tnum mb-0.5 ${esMargenNegativo ? 'text-danger' : 'text-success'}" style="font-size: 14px;">
                             ${margenGeneradoStr}
                         </div>

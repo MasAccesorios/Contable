@@ -600,8 +600,8 @@ export const FacturasModule = {
                                             <tr>
                                                 <td class="ps-3 py-2 fw-medium text-dark">${escapeHtml(prodNom)}</td>
                                                 <td class="text-center py-2 tnum">${d.cantidad}</td>
-                                                <td class="text-end py-2 tnum">${formatMoney(d.precio_unitario)}</td>
-                                                <td class="text-end pe-3 py-2 tnum fw-semibold text-dark">${formatMoney(d.subtotal)}</td>
+                                                <td class="text-end py-2 tnum" style="white-space: nowrap;">${formatMoney(d.precio_unitario)}</td>
+                                                <td class="text-end pe-3 py-2 tnum fw-semibold text-dark" style="white-space: nowrap;">${formatMoney(d.subtotal)}</td>
                                             </tr>
                                         `;
                                     }).join('') || '<tr><td colspan="4" class="text-center text-muted py-3">Sin ítems</td></tr>'}
@@ -1661,7 +1661,7 @@ export const FacturasModule = {
                                                         <td class="py-2 text-muted">${p.fecha || p.created_at?.split('T')[0] || ''}</td>
                                                         <td class="py-2">${cuentasMap[p.cuentaId || p.cuenta_id] || (p.cuentaId || p.cuenta_id || '-')}</td>
                                                         <td class="py-2">${p.metodo_pago || p.metodoPago || '-'}</td>
-                                                        <td class="py-2 text-end fw-medium tnum text-success">$${Number(p.monto || p.valor || 0).toLocaleString()}</td>
+                                                        <td class="py-2 text-end fw-medium tnum text-success" style="white-space: nowrap;">$${Number(p.monto || p.valor || 0).toLocaleString()}</td>
                                                     </tr>`).join('') : `
                                                     <tr><td colspan="4" class="text-muted text-center py-4">No hay pagos registrados para esta factura</td></tr>
                                                     `}
@@ -1689,7 +1689,7 @@ export const FacturasModule = {
                                                         <td class="py-2 fw-semibold">NC-${nc.numero || nc.id}</td>
                                                         <td class="py-2">${escapeHtml(nc.motivo) || '-'}</td>
                                                         <td class="py-2 text-center">${EstadoUtils.estaAnulado(nc.estado) ? '<span class="text-danger fw-bold">Anulada</span>' : '<span class="text-success fw-bold">Activa</span>'}</td>
-                                                        <td class="py-2 text-end fw-medium tnum">$${Number(nc.total || 0).toLocaleString()}</td>
+                                                        <td class="py-2 text-end fw-medium tnum" style="white-space: nowrap;">$${Number(nc.total || 0).toLocaleString()}</td>
                                                     </tr>`).join('') : `
                                                     <tr><td colspan="5" class="text-muted text-center py-4">No hay notas de crédito registradas</td></tr>
                                                     `}

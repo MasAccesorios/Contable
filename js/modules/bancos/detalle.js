@@ -741,7 +741,7 @@ export const DetalleBancoModule = {
                                     <th class="py-3" style="min-width: 200px;">Tercero / Beneficiario</th>
                                     <th class="py-3" style="min-width: 180px;">Concepto / Categoría</th>
                                     <th class="py-3 text-center" style="width: 130px;">Conciliación</th>
-                                    <th class="py-3 text-end pe-3" style="width: 150px;">Valor</th>
+                                    <th class="py-3 text-end pe-3" style="min-width: 150px; white-space: nowrap;">Valor</th>
                                     <th class="py-3 text-center" style="width: 90px;">Acciones</th>
                                 </tr>
                             </thead>
@@ -844,8 +844,8 @@ export const DetalleBancoModule = {
                         </td>
 
                         <!-- Columna 5: Monto / Valor -->
-                        <td class="py-3 text-end pe-3">
-                            <div class="fw-bold tnum" style="font-size: 14px; color: ${valorColor};">
+                        <td class="py-3 text-end pe-3" style="white-space: nowrap;">
+                            <div class="fw-bold tnum" style="font-size: 14px; color: ${valorColor}; white-space: nowrap;">
                                 ${signo} ${this.formatMoney(t.monto)}
                             </div>
                             <span class="text-muted" style="font-size: 10.5px;">${esIngreso ? 'Entrada' : 'Salida'}</span>

@@ -426,8 +426,8 @@ export const NotasCreditoModule = {
                                             <tr>
                                                 <td class="text-start fw-medium text-dark">${escapeHtml(productosMap[d.producto_id] || ('Ítem ' + d.producto_id))}</td>
                                                 <td class="text-center">${d.cantidad}</td>
-                                                <td class="text-end">$${Number(d.precio_unitario || 0).toLocaleString()}</td>
-                                                <td class="text-end fw-bold text-dark">$${Number(d.subtotal || 0).toLocaleString()}</td>
+                                                <td class="text-end tnum" style="white-space: nowrap;">$${Number(d.precio_unitario || 0).toLocaleString()}</td>
+                                                <td class="text-end fw-bold text-dark tnum" style="white-space: nowrap;">$${Number(d.subtotal || 0).toLocaleString()}</td>
                                             </tr>
                                         `).join('')}
                                     </tbody>
@@ -554,7 +554,7 @@ export const NotasCreditoModule = {
                                                 <span class="text-muted small text-nowrap">/ ${d.cantidad}</span>
                                             </div>
                                         </td>
-                                        <td class="text-end align-top py-3 fw-bold">$<span class="nc-subtotal">${(returnedQty * price).toLocaleString()}</span></td>
+                                        <td class="text-end align-top py-3 fw-bold tnum" style="white-space: nowrap;">$<span class="nc-subtotal">${(returnedQty * price).toLocaleString()}</span></td>
                                     </tr>
                                 `;
                             }).join('');

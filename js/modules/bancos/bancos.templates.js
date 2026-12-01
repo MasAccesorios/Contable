@@ -248,7 +248,7 @@ export const TesoreriaTemplates = {
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Tipo</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Número</th>
                                         <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Estado</th>
-                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Saldo Disponible</th>
+                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Saldo Disponible</th>
                                         <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="width: 140px;">Acciones</th>
                                     </tr>
                                 </thead>
@@ -557,8 +557,8 @@ export const TesoreriaTemplates = {
                     </td>
 
                     <!-- Columna 5: Saldo Disponible -->
-                    <td class="py-3 text-end">
-                        <div class="fw-bold tnum ${saldo >= 0 ? 'text-dark' : 'text-danger'}" style="font-size: 15px;">
+                    <td class="py-3 text-end" style="white-space: nowrap;">
+                        <div class="fw-bold tnum ${saldo >= 0 ? 'text-dark' : 'text-danger'}" style="font-size: 15px; white-space: nowrap;">
                             ${this.formatMoney(saldo)}
                         </div>
                     </td>

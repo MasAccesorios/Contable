@@ -542,7 +542,7 @@ export const ComprasModule = {
                                             <td class="py-2 text-muted">${p.fecha || p.created_at?.split('T')[0] || ''}</td>
                                             <td class="py-2">${escapeHtml(String(p.cuentaId || p.cuenta_id || '-'))}</td>
                                             <td class="py-2">${escapeHtml(String(p.metodo_pago || p.metodoPago || '-'))}</td>
-                                            <td class="py-2 text-end fw-medium">$${Number(p.monto || p.valor || 0).toLocaleString()}</td>
+                                            <td class="py-2 text-end fw-medium tnum" style="white-space: nowrap;">$${Number(p.monto || p.valor || 0).toLocaleString()}</td>
                                         </tr>`).join('') : `
                                         <tr><td colspan="4" class="text-muted text-center py-4">No hay pagos registrados para esta factura</td></tr>
                                         `}

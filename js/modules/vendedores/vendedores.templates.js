@@ -364,7 +364,7 @@ export const VendedoresTemplates = {
                     </td>
 
                     <!-- Columna 3: Total Vendido Pagado + Barra de participación -->
-                    <td class="py-3 text-end">
+                    <td class="py-3 text-end" style="white-space: nowrap;">
                         <div class="fw-bold text-dark tnum" style="font-size: 13px;">${this.formatMoney(vendido)}</div>
                         <div class="d-flex align-items-center justify-content-end gap-1 mt-1">
                             <div class="progress" style="width: 50px; height: 4px; background-color: #e2e8f0;">
@@ -375,12 +375,12 @@ export const VendedoresTemplates = {
                     </td>
 
                     <!-- Columna 4: Comisión Pagada -->
-                    <td class="py-3 text-end">
+                    <td class="py-3 text-end" style="white-space: nowrap;">
                         <span class="fw-semibold text-success tnum" style="font-size: 13px;">${this.formatMoney(pagada)}</span>
                     </td>
 
                     <!-- Columna 5: Comisión Pendiente (Semáforo) -->
-                    <td class="py-3 text-end">
+                    <td class="py-3 text-end" style="white-space: nowrap;">
                         ${this.getComisionBadge(pendiente)}
                     </td>
 

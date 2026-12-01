@@ -237,8 +237,8 @@ export const ContactosTemplates = {
                                             </th>
                                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cliente / Razón Social</th>
                                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Contacto & Ciudad</th>
-                                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Ventas Totales (LTV)</th>
-                                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cartera & Cupo</th>
+                                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Ventas Totales (LTV)</th>
+                                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Cartera & Cupo</th>
                                             <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 130px;">Semáforo Mora</th>
                                             <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="width: 170px;">Acciones</th>
                                         </tr>

@@ -454,7 +454,7 @@ export const AuditoriaTemplates = {
             const num = parseFloat(val);
             if (!isNaN(num)) {
                 const color = colLower.includes('diferencia') || colLower.includes('perdida') || colLower.includes('faltante') ? 'text-danger fw-bold' : '';
-                return `<span class="${color}">${this.formatMoney(num)}</span>`;
+                return `<span class="${color} tnum text-nowrap">${this.formatMoney(num)}</span>`;
             }
         }
 

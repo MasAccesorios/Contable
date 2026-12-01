@@ -530,13 +530,13 @@ export const AnalisisRecompraTemplates = {
                     </td>
 
                     <!-- Columna 4: Costos & Precios -->
-                    <td class="py-2.5 px-3 text-end">
+                    <td class="py-2.5 px-3 text-end" style="white-space: nowrap;">
                         <div class="fw-bold text-dark tnum" style="font-size: 13.5px;">${costoCompra}</div>
-                        <div class="text-muted small">P. Venta: ${precioVenta} • <span class="text-secondary">${diasCompra}</span></div>
+                        <div class="text-muted small tnum">P. Venta: ${precioVenta} • <span class="text-secondary">${diasCompra}</span></div>
                     </td>
 
                     <!-- Columna 5: Sugerencia de Compra & Presupuesto -->
-                    <td class="py-2.5 px-3 text-end">
+                    <td class="py-2.5 px-3 text-end" style="white-space: nowrap;">
                         <div class="fw-bold tnum ${sugeridas > 0 ? 'text-primary' : 'text-muted'}" style="font-size: 14px;">
                             ${sugeridas > 0 ? `+${sugeridas} und a pedir` : 'Sin compra requerida'}
                         </div>

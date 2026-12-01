@@ -343,11 +343,11 @@ export const CuentaCobroTemplates = {
                     </td>
 
                     <!-- Total -->
-                    <td style="padding: 14px 16px; text-align: right;">
-                        <div class="fw-bold text-dark" style="font-size: 13px;">
+                    <td style="padding: 14px 16px; text-align: right; white-space: nowrap;">
+                        <div class="fw-bold text-dark tnum" style="font-size: 13px; white-space: nowrap;">
                             ${this.formatMoney(c.total)}
                         </div>
-                        <div class="text-muted" style="font-size: 11px;">
+                        <div class="text-muted tnum" style="font-size: 11px; white-space: nowrap;">
                             Saldo: ${this.formatMoney(c.saldo)}
                         </div>
                     </td>
@@ -431,8 +431,8 @@ export const CuentaCobroTemplates = {
                     ${it.sku ? `<div class="text-muted" style="font-size: 10px;">SKU: ${escapeHtml(it.sku)}</div>` : ''}
                 </td>
                 <td style="padding: 8px 10px; text-align: center;">${escapeHtml(String(it.cantidad || 1))}</td>
-                <td style="padding: 8px 10px; text-align: right;">${this.formatMoney(it.precio_unitario)}</td>
-                <td style="padding: 8px 10px; text-align: right; font-weight: 600;">${this.formatMoney(it.total)}</td>
+                <td style="padding: 8px 10px; text-align: right; white-space: nowrap;" class="tnum">${this.formatMoney(it.precio_unitario)}</td>
+                <td style="padding: 8px 10px; text-align: right; font-weight: 600; white-space: nowrap;" class="tnum">${this.formatMoney(it.total)}</td>
             </tr>
         `).join('');
 

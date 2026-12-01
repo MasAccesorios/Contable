@@ -233,7 +233,7 @@ export const CotizacionesModule = {
                                         <th class="py-3 text-uppercase text-muted fw-bold sortable-header" data-column="fecha" style="font-size: 11px; letter-spacing: 0.5px; width: 140px; cursor: pointer; user-select: none;">
                                             Fechas <span id="sort-icon-fecha"></span>
                                         </th>
-                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 130px;">
+                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">
                                             Total Oferta
                                         </th>
                                         <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 120px;">
@@ -459,8 +459,8 @@ export const CotizacionesModule = {
                                 </td>
 
                                 <!-- Columna 4: Monto Total -->
-                                <td class="py-3 text-end">
-                                    <div class="fw-bold text-dark tnum" style="font-size: 14px;">
+                                <td class="py-3 text-end" style="white-space: nowrap;">
+                                    <div class="fw-bold text-dark tnum" style="font-size: 14px; white-space: nowrap;">
                                         ${formatMoney(c.total)}
                                     </div>
                                 </td>

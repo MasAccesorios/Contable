@@ -349,7 +349,7 @@ export const ConciliacionTemplates = {
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 110px;">Fecha</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Descripción / Detalle</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 120px;">Tipo</th>
-                                        <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 150px;">Monto</th>
+                                        <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 150px; white-space: nowrap;">Monto</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-conciliacion">
@@ -368,8 +368,8 @@ export const ConciliacionTemplates = {
                                         <th class="py-3 ps-4 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Fecha Guardado</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cuenta Bancaria</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Periodo Auditado</th>
-                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Saldo Extracto</th>
-                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Diferencia</th>
+                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 140px; white-space: nowrap;">Saldo Extracto</th>
+                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 135px; white-space: nowrap;">Diferencia</th>
                                         <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Estado</th>
                                         <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Partidas</th>
                                         <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="width: 120px;">Acciones</th>
@@ -461,8 +461,8 @@ export const ConciliacionTemplates = {
                     </td>
 
                     <!-- Monto -->
-                    <td class="py-3 pe-4 text-end">
-                        <div class="fw-bold tnum ${isIngreso ? 'text-success' : 'text-danger'}" style="font-size: 14.5px;">
+                    <td class="py-3 pe-4 text-end" style="white-space: nowrap;">
+                        <div class="fw-bold tnum ${isIngreso ? 'text-success' : 'text-danger'}" style="font-size: 14.5px; white-space: nowrap;">
                             ${isIngreso ? '+' : '-'}${this.formatMoney(m.monto)}
                         </div>
                     </td>

@@ -257,8 +257,8 @@ export const NotasCreditoTemplates = {
                             <th class="py-3 ps-4 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 140px;">Documento</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 150px;">Factura Origen</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cliente / Tercero</th>
-                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 140px;">Total Nota</th>
-                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 150px;">Saldo a Favor</th>
+                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 140px; white-space: nowrap;">Total Nota</th>
+                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Saldo a Favor</th>
                             <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 130px;">Estado</th>
                             <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 160px;">Acciones</th>
                         </tr>
@@ -461,8 +461,8 @@ export const NotasCreditoTemplates = {
                                 <tr>
                                     <th class="ps-3 py-2 text-muted fw-bold">Producto</th>
                                     <th class="text-center py-2 text-muted fw-bold" style="width: 70px;">Cant.</th>
-                                    <th class="text-end py-2 text-muted fw-bold" style="width: 100px;">Precio</th>
-                                    <th class="text-end pe-3 py-2 text-muted fw-bold" style="width: 100px;">Subtotal</th>
+                                    <th class="text-end py-2 text-muted fw-bold" style="min-width: 115px; white-space: nowrap;">Precio</th>
+                                    <th class="text-end pe-3 py-2 text-muted fw-bold" style="min-width: 115px; white-space: nowrap;">Subtotal</th>
                                 </tr>
                             </thead>
                             <tbody>

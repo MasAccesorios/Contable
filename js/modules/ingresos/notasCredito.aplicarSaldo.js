@@ -60,7 +60,7 @@ export const AplicarSaldoNCModal = {
                                                     <tr style="border-bottom: 1px solid var(--border-color); font-size: var(--fs-base);">
                                                         <td data-label="Factura" class="align-middle fw-bold ps-3">#${escapeHtml(String(f.numero || f.id))}</td>
                                                         <td data-label="Fecha" class="align-middle text-muted">${escapeHtml(String(f.fecha || ''))}</td>
-                                                        <td data-label="Saldo Pendiente" class="align-middle text-danger fw-bold">$${saldoFac.toLocaleString('es-CO')}</td>
+                                                        <td data-label="Saldo Pendiente" class="align-middle text-danger fw-bold tnum" style="white-space: nowrap;">$${saldoFac.toLocaleString('es-CO')}</td>
                                                         <td data-label="Monto a Aplicar" class="align-middle text-end pe-3">
                                                             <input type="number" 
                                                                    step="any" 

@@ -315,11 +315,11 @@ export const ProductosTemplates = {
                                 <thead style="border-bottom: 1px solid var(--border-color); background-color: #f8fafc;" id="grid-thead">
                                     <tr>
                                         <th class="py-2.5 ps-3" style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);">Producto & SKU</th>
-                                        <th class="py-2.5 px-2 text-end" style="width: 135px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Stock & Estado</th>
-                                        <th class="py-2.5 px-2 text-end" style="width: 105px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Costo Prom.</th>
-                                        <th class="py-2.5 px-2 text-end" style="width: 105px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Precio Venta</th>
-                                        <th class="py-2.5 px-2 text-end" style="width: 105px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Margen Bruto</th>
-                                        <th class="py-2.5 px-2 text-end" style="width: 120px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Valor Bodega</th>
+                                        <th class="py-2.5 px-2 text-end" style="min-width: 135px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Stock & Estado</th>
+                                        <th class="py-2.5 px-2 text-end" style="min-width: 115px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Costo Prom.</th>
+                                        <th class="py-2.5 px-2 text-end" style="min-width: 115px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Precio Venta</th>
+                                        <th class="py-2.5 px-2 text-end" style="min-width: 115px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Margen Bruto</th>
+                                        <th class="py-2.5 px-2 text-end" style="min-width: 135px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); white-space: nowrap;">Valor Bodega</th>
                                         <th class="py-2.5 pe-3 text-center" style="width: 44px;"></th>
                                     </tr>
                                 </thead>

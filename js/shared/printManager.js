@@ -466,15 +466,15 @@ export const PrintManager = {
                     <table style="width: 100%; font-size: 14px; color: #495057;">
                         <tr>
                             <td style="text-align: right; padding: 5px 10px; font-weight: bold;">Subtotal:</td>
-                            <td style="text-align: right; padding: 5px 10px;">${formatMoney(doc.subtotal)}</td>
+                            <td style="text-align: right; padding: 5px 10px; white-space: nowrap;">${formatMoney(doc.subtotal)}</td>
                         </tr>
                         <tr>
                             <td style="text-align: right; padding: 5px 10px; font-weight: bold; white-space: nowrap;">Impuestos (IVA):</td>
-                            <td style="text-align: right; padding: 5px 10px;">$ 0</td>
+                            <td style="text-align: right; padding: 5px 10px; white-space: nowrap;">$ 0</td>
                         </tr>
                         <tr style="background-color: #f1f3f5;">
                             <td style="text-align: right; padding: 10px; font-weight: bold; color: #1a365d; font-size: 17px; white-space: nowrap;">TOTAL A PAGAR:</td>
-                            <td style="text-align: right; padding: 10px; font-weight: bold; color: #1a365d; font-size: 17px;">${formatMoney(doc.total)}</td>
+                            <td style="text-align: right; padding: 10px; font-weight: bold; color: #1a365d; font-size: 17px; white-space: nowrap;">${formatMoney(doc.total)}</td>
                         </tr>
                     </table>
                 </div>
@@ -762,8 +762,8 @@ export const PrintManager = {
                             <span style="font-size: 11px; font-weight: 500; min-width: 45px;">${diasDespachado} días</span>
                         </div>
                     </td>
-                    <td style="padding: 10px 4px; text-align: right;">${formatMoney(f.total)}</td>
-                    <td style="padding: 10px 4px; text-align: right; font-weight: 600; color: #212529;">${formatMoney(f.saldo)}</td>
+                    <td style="padding: 10px 4px; text-align: right; white-space: nowrap;">${formatMoney(f.total)}</td>
+                    <td style="padding: 10px 4px; text-align: right; font-weight: 600; color: #212529; white-space: nowrap;">${formatMoney(f.saldo)}</td>
                 </tr>
             `;
         });
@@ -788,7 +788,7 @@ export const PrintManager = {
                 </div>
                 <div style="background-color: #fdf3f2; padding: 15px 25px; border-radius: 8px; border-left: 4px solid #f06548; text-align: right; min-width: 220px;">
                     <p style="margin: 0 0 5px 0; font-size: 13px; color: #e85335; font-weight: 600; text-transform: uppercase;">Total Pendiente</p>
-                    <h3 style="margin: 0; font-size: 26px; color: #a42c16; font-weight: bold; font-family: monospace, sans-serif;">${formatMoney(totalPorCobrar)}</h3>
+                    <h3 style="margin: 0; font-size: 26px; color: #a42c16; font-weight: bold; font-family: monospace, sans-serif; white-space: nowrap;">${formatMoney(totalPorCobrar)}</h3>
                 </div>
             </div>
 
@@ -810,7 +810,7 @@ export const PrintManager = {
                 <tfoot>
                     <tr style="border-top: 2px solid #dee2e6; font-size: 14px;">
                         <td colspan="5" style="padding: 12px 4px; text-align: right; font-weight: bold; color: #495057;">TOTAL POR COBRAR:</td>
-                        <td style="padding: 12px 4px; text-align: right; font-weight: bold; color: #a42c16; font-size: 16px; font-family: monospace, sans-serif;">${formatMoney(totalPorCobrar)}</td>
+                        <td style="padding: 12px 4px; text-align: right; font-weight: bold; color: #a42c16; font-size: 16px; font-family: monospace, sans-serif; white-space: nowrap;">${formatMoney(totalPorCobrar)}</td>
                     </tr>
                 </tfoot>
             </table>

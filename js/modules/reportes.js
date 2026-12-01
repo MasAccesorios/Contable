@@ -653,9 +653,9 @@ export default {
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px; width: 110px;">Documento</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px; width: 110px;">Fecha</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px;">Cliente</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 130px;">Total Venta</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 130px;">Costo FIFO</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 140px;">Utilidad Bruta</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 135px; white-space: nowrap;">Total Venta</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 135px; white-space: nowrap;">Costo FIFO</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 145px; white-space: nowrap;">Utilidad Bruta</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-center" style="font-size: 11px; width: 100px;">Margen %</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-center" style="font-size: 11px; width: 100px;">Estado</th>
                             </tr>
@@ -731,7 +731,7 @@ export default {
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px;">Cliente</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-center" style="font-size: 11px; width: 145px;">Estado de Mora</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-center" style="font-size: 11px; width: 125px;">Facturas</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 165px;">Saldo Pendiente</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 165px; white-space: nowrap;">Saldo Pendiente</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 180px;">Acciones</th>
                             </tr>
                         </thead>
@@ -841,7 +841,7 @@ export default {
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px; width: 160px;">Cuenta Salida</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px;">Concepto / Detalle</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px; width: 130px;">Referencia</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 140px;">Monto Pagado</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 145px; white-space: nowrap;">Monto Pagado</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -885,8 +885,8 @@ export default {
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px;">Producto / Ítem</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold" style="font-size: 11px; width: 140px;">SKU / Ref</th>
                                 <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-center" style="font-size: 11px; width: 120px;">Stock Físico</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 140px;">Costo Promedio</th>
-                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; width: 150px;">Valor Total</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 140px; white-space: nowrap;">Costo Promedio</th>
+                                <th class="py-2.5 px-3 text-uppercase text-muted fw-bold text-end" style="font-size: 11px; min-width: 150px; white-space: nowrap;">Valor Total</th>
                             </tr>
                         </thead>
                         <tbody>

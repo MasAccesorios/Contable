@@ -452,13 +452,13 @@ export class CrudFinanciero {
                             <table class="table table-hover table-borderless align-middle mb-0 w-100" style="table-layout: auto;">
                                 <thead style="background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;">
                                     <tr>
-                                        <th class="py-3 ps-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 115px;">Fecha / ID</th>
+                                        <th class="py-3 ps-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 110px; white-space: nowrap;">Fecha / ID</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Concepto & Categoría</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">${esIngreso ? 'Cliente / Tercero' : 'Proveedor / Tercero'}</th>
                                         <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cuenta Bancaria</th>
-                                        <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 120px;">Conciliación</th>
-                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 120px;">Monto</th>
-                                        <th class="py-3 pe-3 text-end text-uppercase text-muted fw-bold" style="width: 80px;"></th>
+                                        <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 120px; white-space: nowrap;">Conciliación</th>
+                                        <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Monto</th>
+                                        <th class="py-3 pe-3 text-end text-uppercase text-muted fw-bold" style="width: 85px; white-space: nowrap;"></th>
                                     </tr>
                                 </thead>
                                 <tbody id="${this.config.tbodyId}">
@@ -967,7 +967,7 @@ export class CrudFinanciero {
 
                         <!-- Columna 6: Monto -->
                         <td class="py-3 text-end">
-                            <div class="fw-bold tnum ${isAnulado ? 'text-muted text-decoration-line-through opacity-50' : (esIngreso ? 'text-success' : 'text-danger')}" style="font-size: 14px;">
+                            <div class="fw-bold tnum ${isAnulado ? 'text-muted text-decoration-line-through opacity-50' : (esIngreso ? 'text-success' : 'text-danger')}" style="font-size: 14px; white-space: nowrap;">
                                 ${this.config.prefijoMonto}${formatMoney(g.monto)}
                             </div>
                         </td>
@@ -1436,7 +1436,7 @@ export class CrudFinanciero {
                             ${data.categoryLabels.slice(0, 3).map((lbl, idx) => `
                                 <div class="d-flex justify-content-between align-items-center py-1">
                                     <span class="text-muted text-truncate" style="max-width: 150px;">${escapeHtml(lbl)}</span>
-                                    <span class="fw-bold text-dark tnum">${formatMoney(data.categoryValues[idx])}</span>
+                                    <span class="fw-bold text-dark tnum" style="white-space: nowrap;">${formatMoney(data.categoryValues[idx])}</span>
                                 </div>
                             `).join('')}
                         </div>
@@ -1457,7 +1457,7 @@ export class CrudFinanciero {
                                             <span class="badge ${esIngreso ? 'bg-primary' : 'bg-danger'} text-white rounded-circle" style="width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; font-size: 10px;">${i + 1}</span>
                                             <span class="fw-bold text-dark text-truncate" style="font-size: 12px;" title="${escapeHtml(c.nombre)}">${escapeHtml(c.nombre)}</span>
                                         </div>
-                                        <div class="fw-bold ${esIngreso ? 'text-success' : 'text-danger'} tnum" style="font-size: 14px;">${this.config.prefijoMonto}${formatMoney(c.total)}</div>
+                                        <div class="fw-bold ${esIngreso ? 'text-success' : 'text-danger'} tnum" style="font-size: 14px; white-space: nowrap;">${this.config.prefijoMonto}${formatMoney(c.total)}</div>
                                     </div>
                                 </div>
                             `).join('') : '<p class="text-muted p-2">Sin datos en el período.</p>'}

@@ -685,13 +685,13 @@ export const PagosRealizadosTemplates = {
                 <table class="table table-borderless align-middle mb-0 w-100">
                     <thead style="background-color: #f8fafc; border-bottom: 1px solid #e2e8f0;">
                         <tr>
-                            <th class="py-3 ps-4 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; width: 140px;">Egreso</th>
+                            <th class="py-3 ps-4 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 120px; white-space: nowrap;">Egreso</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Proveedor / Tercero</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Trazabilidad / Compra</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Cuenta Origen</th>
-                            <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Conciliación</th>
-                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px;">Monto Pagado</th>
-                            <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="width: 100px;">Acciones</th>
+                            <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; white-space: nowrap;">Conciliación</th>
+                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px; white-space: nowrap;">Monto Pagado</th>
+                            <th class="py-3 pe-4 text-end text-uppercase text-muted fw-bold" style="width: 95px; white-space: nowrap;">Acciones</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -775,8 +775,8 @@ export const PagosRealizadosTemplates = {
                             </td>
 
                             <!-- Columna 6: Monto Pagado -->
-                            <td class="py-3 text-end">
-                                <div class="fw-bold tnum ${isAnulado ? 'text-muted text-decoration-line-through opacity-50' : 'text-danger'}" style="font-size: 14px;">
+                            <td class="py-3 text-end" style="white-space: nowrap;">
+                                <div class="fw-bold tnum ${isAnulado ? 'text-muted text-decoration-line-through opacity-50' : 'text-danger'}" style="font-size: 14px; white-space: nowrap;">
                                     -${formatMoney(pago.monto)}
                                 </div>
                             </td>

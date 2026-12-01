@@ -916,7 +916,7 @@ export const GlobalSearch = {
                                     </div>
                                 </a>
                                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                    <span class="fw-bold" style="color: var(--text-main); font-size: 13px;">${fmtMoney(item.total)}</span>
+                                    <span class="fw-bold tnum" style="color: var(--text-main); font-size: 13px; white-space: nowrap;">${fmtMoney(item.total)}</span>
                                     <span class="badge ${esCobrada ? 'bg-success-subtle text-success' : 'bg-warning-subtle text-warning-emphasis'} rounded-pill" style="font-size: 10px;">
                                         ${escapeHtml(item.estado || 'pendiente')}
                                     </span>
@@ -951,7 +951,7 @@ export const GlobalSearch = {
                                     </div>
                                 </div>
                                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                    <span class="fw-bold" style="color: var(--text-main); font-size: 13px;">${fmtMoney(item.total)}</span>
+                                    <span class="fw-bold tnum" style="color: var(--text-main); font-size: 13px; white-space: nowrap;">${fmtMoney(item.total)}</span>
                                     <span class="badge bg-info-subtle text-info border border-info-subtle rounded-pill" style="font-size: 10px;">
                                         ${escapeHtml(item.estado || 'abierta')}
                                     </span>
@@ -997,7 +997,7 @@ export const GlobalSearch = {
                                 </a>
                                 <div class="d-flex align-items-center gap-2 flex-shrink-0">
                                     <div class="text-end">
-                                        <div class="fw-bold" style="color: var(--text-main); font-size: 13px;">${fmtMoney(precio)}</div>
+                                        <div class="fw-bold tnum" style="color: var(--text-main); font-size: 13px; white-space: nowrap;">${fmtMoney(precio)}</div>
                                         ${stockBadge}
                                     </div>
                                     <div class="d-flex gap-1 ms-1">
