@@ -1263,12 +1263,12 @@ html[data-theme^="dark"] .quick-action-hub {
     }
 
     @page hoja-media-carta {
-        size: 215.9mm 139.7mm;
-        margin: 5mm 8mm;
+        size: 139.7mm 215.9mm portrait;
+        margin: 6mm 6mm;
     }
 
     @page hoja-carta-completa {
-        size: letter;
+        size: letter portrait;
         margin: 12mm 14mm;
     }
 

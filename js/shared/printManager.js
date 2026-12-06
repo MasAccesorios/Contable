@@ -19,8 +19,8 @@ export const PrintManager = {
         const style = document.createElement('style');
         style.id = 'print-page-override';
         style.textContent = pageSize === 'media-carta'
-            ? '@media print { @page { size: 215.9mm 139.7mm; margin: 5mm 8mm; } }'
-            : '@media print { @page { size: letter; margin: 12mm 14mm; } }';
+            ? '@media print { @page { size: 139.7mm 215.9mm portrait; margin: 6mm 6mm; } }'
+            : '@media print { @page { size: letter portrait; margin: 12mm 14mm; } }';
         document.head.appendChild(style);
     },
 
@@ -95,8 +95,8 @@ export const PrintManager = {
             closeHeader.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
             const sizeSelectorHtml = showPageSizeSelector ? `
                     <div class="btn-group btn-group-sm align-self-center me-2" role="group" aria-label="Tamaño de impresión">
-                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta Horizontal (215.9 × 139.7 mm)">Media Carta</button>
-                        <button type="button" class="btn ${activePageSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa" title="Carta Completa (215.9 × 279.4 mm)">Carta Completa</button>
+                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta Vertical (139.7 × 215.9 mm)">Media Carta</button>
+                        <button type="button" class="btn ${activePageSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa" title="Carta Completa Vertical (215.9 × 279.4 mm)">Carta Completa</button>
                     </div>` : '';
             closeHeader.innerHTML = `
                 <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
