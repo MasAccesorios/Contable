@@ -647,13 +647,23 @@ export const GlobalSearch = {
             }
         }
 
-        const finalResults = [
-            { type: 'comandos', data: matchingCommands },
-            contactosGroup,
-            facturasGroup,
-            cotizacionesGroup,
-            productosGroup
-        ].filter(Boolean);
+        const isNumericQuery = /^\d+$/.test((query || '').trim());
+        const finalResults = (isNumericQuery
+            ? [
+                productosGroup,
+                { type: 'comandos', data: matchingCommands },
+                contactosGroup,
+                facturasGroup,
+                cotizacionesGroup
+            ]
+            : [
+                { type: 'comandos', data: matchingCommands },
+                contactosGroup,
+                facturasGroup,
+                cotizacionesGroup,
+                productosGroup
+            ]
+        ).filter(Boolean);
 
         this.cachedGroups = finalResults;
         this.cachedQuery = query;
