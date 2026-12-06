@@ -1321,9 +1321,9 @@ export const FacturasModule = {
             DB.getAll('cuentas_bancarias')
         ]);
 
-        let clienteNombreActual = cliDataResult?.data ? cliDataResult.data.nombre : '';
-
         const dbContactos = contactos || [];
+        const clienteActual = cliDataResult?.data || (factura.clienteId ? dbContactos.find(c => String(c.id) === String(factura.clienteId)) : null);
+        let clienteNombreActual = clienteActual ? clienteActual.nombre : '';
         const clientes = dbContactos.filter(c => c.estado === 'activo' && (c.es_cliente || c.tipo !== 'proveedor'));
         const { data: vendedoresActivos } = vendedoresResult;
         const dbCuentas = dbCuentasResult || [];
@@ -1501,9 +1501,9 @@ export const FacturasModule = {
                                             <input type="hidden" id="select-cliente" value="${escapeHtml(factura.clienteId || '')}">
                                         </div>
                                         `}
-                                        <div id="cliente-info-badge" class="mt-2" style="display: ${cliDataResult?.data ? 'flex' : 'none'}; align-items: center; gap: 8px;">
+                                        <div id="cliente-info-badge" class="mt-2" style="display: ${clienteActual ? 'flex' : 'none'}; align-items: center; gap: 8px;">
                                             <div class="badge-avatar" style="width: 24px; height: 24px; border-radius: 6px; background-color: #eff6ff; color: #1d4ed8; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;">
-                                                ${escapeHtml(cliDataResult?.data ? (cliDataResult.data.nombre.substring(0, 2).toUpperCase()) : '')}
+                                                ${escapeHtml(clienteActual ? (clienteActual.nombre.substring(0, 2).toUpperCase()) : '')}
                                             </div>
                                             <span class="text-muted" style="font-size: 11px;" id="cliente-info-text">
                                                 Cliente Seleccionado
@@ -2173,8 +2173,8 @@ export const FacturasModule = {
         // Inicialización de estado si ya hay cliente
         if (factura.clienteId) {
             actualizarCarteraCliente(factura.clienteId);
-            if (cliDataResult?.data) {
-                actualizarBadgeCliente(cliDataResult.data);
+            if (clienteActual) {
+                actualizarBadgeCliente(clienteActual);
             }
         }
         actualizarCondicionVenta();
