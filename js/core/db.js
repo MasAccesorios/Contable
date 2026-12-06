@@ -501,6 +501,47 @@ const DB = {
     },
 
     /**
+     * Obtiene productos por IDs enriquecidos con su stock real agregado desde lotes_fifo.
+     * Previene que los formularios muestren Disp: 0 cuando la tabla productos no almacena stock.
+     */
+    async getProductosConStockByIds(ids) {
+        const cleanIds = [...new Set(
+            (ids || [])
+                .map(id => parseInt(id, 10))
+                .filter(id => !isNaN(id) && id > 0)
+        )];
+        if (cleanIds.length === 0) return [];
+
+        try {
+            const [prodsRes, lotesRes] = await Promise.all([
+                supabase.from('productos').select('*').in('id', cleanIds),
+                supabase.from('lotes_fifo').select('producto_id, cantidad_actual').in('producto_id', cleanIds)
+            ]);
+
+            if (prodsRes.error) {
+                console.error('[DB Error] getProductosConStockByIds productos:', prodsRes.error);
+                return [];
+            }
+
+            const lotesMap = {};
+            if (!lotesRes.error && Array.isArray(lotesRes.data)) {
+                lotesRes.data.forEach(l => {
+                    const pid = String(l.producto_id);
+                    lotesMap[pid] = (lotesMap[pid] || 0) + (parseFloat(l.cantidad_actual) || 0);
+                });
+            }
+
+            return (prodsRes.data || []).map(p => this._mapToFrontend('productos', {
+                ...p,
+                stock: lotesMap[String(p.id)] || 0
+            }));
+        } catch (error) {
+            console.error('[DB Error] getProductosConStockByIds:', error);
+            return [];
+        }
+    },
+
+    /**
      * Elimina un registro por ID. Resuelve eliminaciones en cascada.
      */
     async delete(storeName, id) {

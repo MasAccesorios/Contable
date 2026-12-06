@@ -1292,16 +1292,15 @@ export const FacturasModule = {
             .map(d => parseInt(d.productoId, 10))
             .filter(pid => !isNaN(pid) && pid > 0);
 
-        const [contactos, cliDataResult, productosResult, vendedoresResult, dbCuentasResult] = await Promise.all([
+        const [contactos, cliDataResult, productosFactura, vendedoresResult, dbCuentasResult] = await Promise.all([
             DB.getAll('contactos'),
             factura.clienteId ? supabase.from('contactos').select('id, nombre, nit, telefono').eq('id', factura.clienteId).single() : Promise.resolve({ data: null }),
-            pIdsIniciales.length > 0 ? supabase.from('productos').select('*').in('id', pIdsIniciales) : Promise.resolve({ data: [] }),
+            pIdsIniciales.length > 0 ? DB.getProductosConStockByIds(pIdsIniciales) : Promise.resolve([]),
             supabase.from('vendedores').select('id, nombre').eq('estado', 'activo').order('nombre'),
             DB.getAll('cuentas_bancarias')
         ]);
 
         let clienteNombreActual = cliDataResult?.data ? cliDataResult.data.nombre : '';
-        let productosFactura = (productosResult?.data || []).map(p => DB._mapToFrontend('productos', p));
 
         const dbContactos = contactos || [];
         const clientes = dbContactos.filter(c => c.estado === 'activo' && (c.es_cliente || c.tipo !== 'proveedor'));
@@ -1871,7 +1870,7 @@ export const FacturasModule = {
             formRows.forEach(tr => {
                 const qty = parseFloat(tr.querySelector('.input-qty')?.value || 0);
                 const metaQty = tr.querySelector('.meta-qty');
-                const dispMatch = metaQty?.textContent?.match(/Disp:\s*([0-9.]+)/);
+                const dispMatch = metaQty?.textContent?.match(/Disp:\s*(-?[0-9.]+)/);
                 if (dispMatch) {
                     const disp = parseFloat(dispMatch[1]) || 0;
                     if (qty > disp) {

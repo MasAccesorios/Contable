@@ -1263,12 +1263,24 @@ html[data-theme^="dark"] .quick-action-hub {
     }
 
     @page hoja-media-carta {
-        size: 5.5in 8.5in;
-        margin: 0.35in;
+        size: 215.9mm 139.7mm;
+        margin: 5mm 8mm;
     }
 
-    .print-document-template.hoja-dinamica {
+    @page hoja-carta-completa {
+        size: letter;
+        margin: 12mm 14mm;
+    }
+
+    .print-document-template.hoja-dinamica,
+    .print-document-template.hoja-media-carta,
+    .preview-document-template.hoja-media-carta {
         page: hoja-media-carta;
+    }
+
+    .print-document-template.hoja-carta-completa,
+    .preview-document-template.hoja-carta-completa {
+        page: hoja-carta-completa;
     }
 
     @page hoja-cuenta-cobro {

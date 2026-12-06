@@ -1314,15 +1314,14 @@ export const CotizacionesModule = {
             }
         }
 
-        // Cargar solo los productos de los detalles (evita descargar el catálogo completo)
+        // Cargar solo los productos de los detalles con su stock FIFO real (evita descargar el catálogo completo)
         let productos = [];
         if (cotizacion.detalles && cotizacion.detalles.length > 0) {
             const pIds = cotizacion.detalles
                 .map(d => parseInt(d.productoId, 10))
                 .filter(pId => !isNaN(pId) && pId > 0);
             if (pIds.length > 0) {
-                const { data: pData } = await supabase.from('productos').select('*').in('id', pIds);
-                if (pData) productos = pData.map(p => DB._mapToFrontend('productos', p));
+                productos = await DB.getProductosConStockByIds(pIds);
             }
         }
 

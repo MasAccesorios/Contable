@@ -5,6 +5,52 @@ import { escapeHtml, parseCurrencyValue } from './formatters.js';
  * Centraliza la inyección de precios, stock y autocompletado.
  */
 export const ItemEngine = {
+    /**
+     * Resuelve el stock numérico desde cualquiera de los alias válidos de producto,
+     * o retorna null si el objeto no incluye información de inventario.
+     */
+    resolveStock(prod) {
+        if (!prod) return null;
+        const raw = prod.stockActual ?? prod.stock ?? prod.stock_actual ?? prod.inventory ?? prod.cantidad ?? prod.existencias;
+        if (raw === undefined || raw === null || raw === '') return null;
+        const num = Number(raw);
+        return Number.isNaN(num) ? null : num;
+    },
+
+    /**
+     * Renderiza la píldora de disponibilidad ("Disp: X") de forma uniforme.
+     */
+    renderStockBadge(metaQty, stockVal) {
+        if (!metaQty) return;
+        const numericStock = Number(stockVal ?? 0);
+        const pillClass = numericStock > 0 ? 'stock-pill-ok' : 'stock-pill-low';
+        const pillIcon = numericStock > 0
+            ? '<i class="bi bi-check-circle me-1"></i>'
+            : '<i class="bi bi-exclamation-triangle me-1"></i>';
+        metaQty.innerHTML = `<span class="${pillClass}" style="margin-top: 4px;">${pillIcon}Disp: ${numericStock}</span>`;
+    },
+
+    /**
+     * Fallback defensivo: consulta lotes_fifo directamente si un producto llegó sin campo de stock.
+     */
+    _hydrateStockFromLotes(productoId, metaQty, calcEngine) {
+        const pidNum = parseInt(productoId, 10);
+        if (isNaN(pidNum) || pidNum <= 0 || !metaQty) return;
+        import('../core/supabase.js').then(async ({ supabase }) => {
+            const { data: lotes, error } = await supabase
+                .from('lotes_fifo')
+                .select('cantidad_actual')
+                .eq('producto_id', pidNum);
+            if (!error && Array.isArray(lotes)) {
+                const total = lotes.reduce((sum, l) => sum + (parseFloat(l.cantidad_actual) || 0), 0);
+                this.renderStockBadge(metaQty, total);
+                if (typeof calcEngine === 'function') calcEngine();
+            } else {
+                this.renderStockBadge(metaQty, 0);
+            }
+        }).catch(() => this.renderStockBadge(metaQty, 0));
+    },
+
     renderProductSearchBox(detalle, productos, isViewOnly = false) {
         // Encontrar producto inicial si existe
         const prod = productos.find(p => String(p.id) === String(detalle.productoId));
@@ -100,11 +146,11 @@ export const ItemEngine = {
                             ${escapeHtml(p.sku || p.reference) || 'S/N'}
                         </span>
                     `;
-                    const stockVal = p.stockActual || p.inventory || p.cantidad || 0;
-                    if (metaQty) {
-                        const pillClass = Number(stockVal) > 0 ? 'stock-pill-ok' : 'stock-pill-low';
-                        const pillIcon = Number(stockVal) > 0 ? '<i class="bi bi-check-circle me-1"></i>' : '<i class="bi bi-exclamation-triangle me-1"></i>';
-                        metaQty.innerHTML = `<span class="${pillClass}" style="margin-top: 4px;">${pillIcon}Disp: ${stockVal}</span>`;
+                    const resolvedStock = ItemEngine.resolveStock(p);
+                    if (resolvedStock !== null) {
+                        ItemEngine.renderStockBadge(metaQty, resolvedStock);
+                    } else if (metaQty) {
+                        ItemEngine._hydrateStockFromLotes(p.id, metaQty, calcEngine);
                     }
                         
                     // Limpieza total del contexto anterior
@@ -226,14 +272,14 @@ export const ItemEngine = {
             const metaProd = tr.querySelector('.meta-prod');
             const metaQty = tr.querySelector('.meta-qty');
             const prod = productosFactura.find(p => String(p.id) === String(detalle.productoId));
-            if (prod) {
-                if (metaProd) metaProd.innerHTML = `<span style="color: var(--text-muted); font-size: 11px; display: inline-block; margin-top: 4px;">${escapeHtml(prod.sku) || 'S/N'}</span>`;
-                const stockVal = prod.stockActual || prod.cantidad || 0;
-                if (metaQty) {
-                    const pillClass = Number(stockVal) > 0 ? 'stock-pill-ok' : 'stock-pill-low';
-                    const pillIcon = Number(stockVal) > 0 ? '<i class="bi bi-check-circle me-1"></i>' : '<i class="bi bi-exclamation-triangle me-1"></i>';
-                    metaQty.innerHTML = `<span class="${pillClass}" style="margin-top: 4px;">${pillIcon}Disp: ${stockVal}</span>`;
-                }
+            if (prod && metaProd) {
+                metaProd.innerHTML = `<span style="color: var(--text-muted); font-size: 11px; display: inline-block; margin-top: 4px;">${escapeHtml(prod.sku) || 'S/N'}</span>`;
+            }
+            const resolvedStock = this.resolveStock(prod);
+            if (resolvedStock !== null) {
+                this.renderStockBadge(metaQty, resolvedStock);
+            } else if (metaQty) {
+                this._hydrateStockFromLotes(detalle.productoId, metaQty, calcEngine);
             }
 
             if (!isCompra) {

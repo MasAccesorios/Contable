@@ -379,8 +379,8 @@ export const ComprasModule = {
                 .map(d => parseInt(d.productoId, 10))
                 .filter(id => !isNaN(id) && id > 0);
             if (pIds.length > 0) {
-                const { data: pData } = await supabase.from('productos').select('*').in('id', pIds);
-                if (pData) productosFactura = pData.map(p => DB._mapToFrontend('productos', p));
+                productosFactura = await DB.getProductosConStockByIds(pIds);
+
             }
         }
 

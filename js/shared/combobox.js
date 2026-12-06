@@ -4,12 +4,30 @@ export const UI = {
     async fetchProductosCombobox(query) {
         const { supabase } = await import('../core/supabase.js');
         const { default: DB } = await import('../core/db.js');
+
+        // Priorizar RPC v2 (misma fuente FIFO que el módulo de Inventario)
+        const { data: v2Data, error: v2Error } = await supabase.rpc('get_productos_page_v2', {
+            p_page: 1,
+            p_limit: 20,
+            p_sort_column: 'nombre',
+            p_sort_direction: 'asc',
+            p_search_query: query || '',
+            p_filter_criteria: 'todos'
+        });
+
+        if (!v2Error && v2Data) {
+            const parsed = typeof v2Data === 'string' ? JSON.parse(v2Data) : v2Data;
+            const productosV2 = parsed?.data || [];
+            return productosV2.map(p => DB._mapToFrontend('productos', p));
+        }
+
+        // Fallback a RPC v1 si v2 no está disponible
         const { data, error } = await supabase.rpc('get_productos_page', {
             p_page: 1,
             p_limit: 20,
             p_sort_column: 'nombre',
             p_sort_direction: 'asc',
-            p_search_query: query,
+            p_search_query: query || '',
             p_filter_criteria: 'todos'
         });
         if (error) {

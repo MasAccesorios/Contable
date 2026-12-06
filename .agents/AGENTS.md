@@ -65,19 +65,32 @@
 
 ---
 
-## PILAR 6: Ecosistema Universal de Agentes ECC y Orquestación Autónoma
-1. **Adopción Mandatoria del Catálogo de 71 Agentes ECC:**
-   - Reconocimiento activo y aplicación proactiva de los 71 agentes especializados ECC clasificados en:
+## PILAR 6: Ecosistema Universal de Agentes ECC y Orquestación Óptima
+1. **Disponibilidad Global Ligera y Catálogo de 72 Agentes ECC:**
+   - **Disponibilidad Global:** El ecosistema ECC (72 agentes, reglas base y workflows) está disponible globalmente en Antigravity (`C:\Users\DiegoM\.gemini\config\plugins\ecc` en perfil `core` y `C:\Users\DiegoM\.agents`).
+   - **Uso Bajo Demanda:** No leer ni precargar skills o documentos de agentes que no apliquen directamente a la tarea actual.
+2. **Orquestación Selectiva (Máximo Rendimiento / Mínimo Consumo de Créditos):**
+   - **Ejecución Directa por Defecto:** Consultas rápidas, diagnósticos simples, edición de configuraciones o fixes quirúrgicos en 1–2 archivos se resuelven **directamente en el hilo principal, sin invocar subagentes** (`0` llamadas extra).
+   - **Invocación Automática Solo por Complejidad o Riesgo (`invoke_subagent`):**
+     * *Features nuevas o cambios multiarchivo (>3 archivos):* `planner` / `architect` antes de implementar.
+     * *Código crítico o cambios sustanciales:* `code-reviewer` + `security-reviewer` (y revisor de stack si aplica) únicamente en cambios de auth, pagos, DB/SQL, APIs expuestas o refactors grandes.
+     * *Fallos de compilación/build:* `build-error-resolver` (o equivalente del stack) solo cuando falle el build.
+   - **Ruteo Económico de Modelos en Subagentes:**
+     * Usar `Model: "flash"` (o `"flash_lite"` para búsquedas/lecturas simples) por defecto al invocar subagentes de exploración, revisión rutinaria o testing.
+     * Reservar `inherit` o `pro` exclusivamente para arquitectura compleja o debugging profundo.
+   - **Catálogo de Referencia (72 Agentes ECC):**
      * *Planificación y Arquitectura:* `planner`, `architect`, `code-architect`, `code-explorer`, `code-simplifier`, `type-design-analyzer`, `spec-miner`, `homelab-architect`, `network-architect`, `a11y-architect`.
-     * *Revisores Especializados de Código:* `code-reviewer` (calidad general), `security-reviewer` (vulnerabilidades OWASP/secretos), `typescript-reviewer`, `python-reviewer`, `react-reviewer`, `vue-reviewer`, `flutter-reviewer`, `fastapi-reviewer`, `django-reviewer`, `csharp-reviewer`, `go-reviewer`, `rust-reviewer`, `java-reviewer`, `kotlin-reviewer`, `swift-reviewer`, `database-reviewer`, `cpp-reviewer`, `fsharp-reviewer`, `php-reviewer`, `ruby-reviewer`, `harmonyos-app-resolver`, `mle-reviewer`, `rag-pipeline-reviewer`, `healthcare-reviewer`, `bengali-reviewer`.
-     * *Resolutores de Build y Compilación:* `build-error-resolver` (TypeScript/tsc general), `react-build-resolver`, `dart-build-resolver`, `django-build-resolver`, `cpp-build-resolver`, `go-build-resolver`, `java-build-resolver`, `kotlin-build-resolver`, `rust-build-resolver`, `swift-build-resolver`, `pytorch-build-resolver`.
-     * *Testing, Calidad y Mantenimiento:* `tdd-guide` (ciclo Red-Green-Refactor), `e2e-runner` (Playwright), `performance-optimizer`, `refactor-cleaner`, `commit-reviewer`, `doc-updater`, `docs-lookup`, `pr-test-analyzer`, `silent-failure-hunter`, `loop-operator`, `harness-optimizer`.
-2. **Estándar Universal para Proyectos Nuevos y Existentes:**
-   - Todo proyecto de desarrollo en el entorno (nuevo o existente) debe disponer de su carpeta `.agents/` (`agents`, `rules`, `skills`, `workflows`) y de su archivo de directivas `AGENTS.md`.
-   - **Auto-Aprovisionamiento:** Si se abre o crea un proyecto nuevo o existente que carezca de `.agents/`, se debe auto-aprovisionar de forma inmediata desde el repositorio canónico central (`C:\Users\DiegoM\.agents` o `D:\ECC\.agents`).
-3. **Protocolo Operativo de Desarrollo y Flujo de Trabajo:**
-   - **Fase 1 (Planificación):** Ante cualquier solicitud de feature nueva, refactorización o cambio arquitectural, activar `planner` / `architect` para desglosar dependencias, riesgos y plan de ejecución.
-   - **Fase 2 (TDD):** Implementación guiada por pruebas mediante `tdd-guide`: crear primero los tests fallando (RED), escribir el código mínimo para pasar (GREEN) y refactorizar asegurando cobertura >= 80%.
-   - **Fase 3 (Revisión Continua):** Tras escribir o editar código, es mandatario pasar por `code-reviewer`, `security-reviewer` y el revisor de lenguaje especializado del stack correspondiente antes de dar por cerrada la tarea.
-   - **Fase 4 (Resolución Quirúrgica de Builds):** Si surge un fallo de compilación o empaquetado, delegar exclusivamente en el `build-error-resolver` respectivo para correcciones mínimas y quirúrgicas sin tocar arquitecturas funcionales.
-   - **Fase 5 (Commits):** Validar diffs y formatear según Conventional Commits mediante `commit-reviewer`.
+     * *Revisores Especializados:* `code-reviewer`, `security-reviewer`, `typescript-reviewer`, `python-reviewer`, `react-reviewer`, `vue-reviewer`, `flutter-reviewer`, `fastapi-reviewer`, `django-reviewer`, `csharp-reviewer`, `go-reviewer`, `rust-reviewer`, `java-reviewer`, `kotlin-reviewer`, `swift-reviewer`, `database-reviewer`, `cpp-reviewer`, `fsharp-reviewer`, `php-reviewer`, `ruby-reviewer`, `gdscript-reviewer`, `harmonyos-app-resolver`, `mle-reviewer`, `rag-pipeline-reviewer`, `healthcare-reviewer`, `bengali-reviewer`.
+     * *Resolutores de Build:* `build-error-resolver`, `react-build-resolver`, `dart-build-resolver`, `django-build-resolver`, `cpp-build-resolver`, `go-build-resolver`, `java-build-resolver`, `kotlin-build-resolver`, `rust-build-resolver`, `swift-build-resolver`, `pytorch-build-resolver`.
+     * *Testing, Calidad y Mantenimiento:* `tdd-guide`, `e2e-runner`, `performance-optimizer`, `refactor-cleaner`, `commit-reviewer`, `doc-updater`, `docs-lookup`, `pr-test-analyzer`, `silent-failure-hunter`, `loop-operator`, `harness-optimizer`.
+3. **Estándar de Proyectos:**
+   - **Auto-Aprovisionamiento:** Si se trabaja en un proyecto nuevo que carezca de `.agents/`, sincronizar desde `C:\Users\DiegoM\.agents` usando `sync-ecc-project.ps1 -TargetPath <ruta>`.
+4. **Protocolo Operativo (Solo en Features/Refactors Mayores):**
+   - **Fase 1 (Planificación):** `planner` / `architect` para desglosar dependencias y riesgos.
+   - **Fase 2 (TDD):** `tdd-guide` en features nuevas o bugs complejos (cobertura >= 80%).
+   - **Fase 3 (Revisión):** `code-reviewer` y `security-reviewer` antes de cerrar cambios sustanciales o sensibles.
+   - **Fase 4 (Builds/Commits):** `build-error-resolver` si falla compilación; `commit-reviewer` solo cuando se solicite preparar un commit.
+5. **Orquestación Nativa (`/swarm`, `/boost`, `/teamwork`) y Protección de Cuota:**
+   - **`/swarm` (Paralelismo en partes independientes):** Usar únicamente cuando la tarea se divida limpiamente entre archivos, módulos o tracks independientes (auditorías por área, tests por paquete, implementaciones desacopladas). Prohibido en fixes de 1–2 archivos o código muy acoplado.
+   - **Enjambres Esbeltos:** Asignar 1 worker por archivo/área sin colisión (`workspace:"share"` si varios editan código) + 1 `@verifier` por cada 2–4 workers; usar modelos ligeros (`flash`) para workers rutinarios cuando no requieran razonamiento máximo.
+   - **`/boost` y `/teamwork`:** Reservar `/boost` para bugs complejos o código fuertemente acoplado, y `/teamwork` para proyectos largos de múltiples hitos.

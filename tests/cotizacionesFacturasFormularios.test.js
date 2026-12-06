@@ -268,4 +268,42 @@ describe('Formularios Modernos: Cotizaciones y Facturas - Suite de Pruebas Unita
             });
         });
     });
+
+    describe('8. Resolución y Visualización de Stock FIFO en Líneas (Disp: X)', () => {
+        test('ItemEngine.resolveStock debe distinguir entre stock real (0, 40, -2) y stock ausente (null/undefined)', () => {
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, stockActual: 40 }), 40);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, stock: 40 }), 40);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, stock_actual: 40 }), 40);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, cantidad: 15 }), 15);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, stockActual: 0 }), 0);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, stockActual: -2 }), -2);
+            assert.strictEqual(ItemEngine.resolveStock({ id: 2322, nombre: 'Mando sin columna stock' }), null);
+            assert.strictEqual(ItemEngine.resolveStock(null), null);
+        });
+
+        test('ItemEngine.renderStockBadge debe mostrar Disp: 40 en verde cuando hay stock y Disp: 0 en alerta cuando es <= 0', () => {
+            const metaOk = { innerHTML: '' };
+            ItemEngine.renderStockBadge(metaOk, 40);
+            assert.ok(metaOk.innerHTML.includes('stock-pill-ok'));
+            assert.ok(metaOk.innerHTML.includes('Disp: 40'));
+
+            const metaZero = { innerHTML: '' };
+            ItemEngine.renderStockBadge(metaZero, 0);
+            assert.ok(metaZero.innerHTML.includes('stock-pill-low'));
+            assert.ok(metaZero.innerHTML.includes('Disp: 0'));
+        });
+
+        test('ventas.js, cotizaciones.js y compras.js deben hidratar productos iniciales con stock FIFO vía DB.getProductosConStockByIds', async () => {
+            const fs = await import('node:fs');
+            const ventasSrc = fs.readFileSync('js/modules/ventas/ventas.js', 'utf-8');
+            const cotizacionesSrc = fs.readFileSync('js/modules/ingresos/cotizaciones.js', 'utf-8');
+            const comprasSrc = fs.readFileSync('js/modules/gastos/compras.js', 'utf-8');
+            const comboboxSrc = fs.readFileSync('js/shared/combobox.js', 'utf-8');
+
+            assert.ok(ventasSrc.includes('DB.getProductosConStockByIds('), 'ventas.js debe hidratar stock desde lotes_fifo');
+            assert.ok(cotizacionesSrc.includes('DB.getProductosConStockByIds('), 'cotizaciones.js debe hidratar stock desde lotes_fifo');
+            assert.ok(comprasSrc.includes('DB.getProductosConStockByIds('), 'compras.js debe hidratar stock desde lotes_fifo');
+            assert.ok(comboboxSrc.includes("supabase.rpc('get_productos_page_v2'"), 'combobox.js debe priorizar get_productos_page_v2');
+        });
+    });
 });
