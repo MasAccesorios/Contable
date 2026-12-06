@@ -253,8 +253,7 @@ export const PrintManager = {
                     return;
                 }
 
-                // Intentar copiar la imagen generada al portapapeles si el navegador lo soporta
-                let copiadaAlPortapapeles = false;
+                // En móvil/tablet con soporte nativo de compartir archivos, enviar la imagen física directo
                 if (!cachedShareFile && typeof precacheShareImage === 'function') {
                     try {
                         await precacheShareImage();
@@ -262,6 +261,22 @@ export const PrintManager = {
                         console.log('Esperando precacheShareImage...', e);
                     }
                 }
+
+                if (cachedShareFile && navigator.canShare && navigator.canShare({ files: [cachedShareFile] })) {
+                    try {
+                        await navigator.share({
+                            title: title,
+                            text: shareText,
+                            files: [cachedShareFile]
+                        });
+                        return;
+                    } catch (err) {
+                        if (err.name === 'AbortError') return;
+                    }
+                }
+
+                // En PC: copiar la imagen física al portapapeles; si falla, descargarla para adjuntar
+                let copiadaAlPortapapeles = false;
                 if (cachedShareFile && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
                     try {
                         await navigator.clipboard.write([
@@ -273,8 +288,22 @@ export const PrintManager = {
                     }
                 }
 
-                if (copiadaAlPortapapeles && typeof CoreActions?.showToast === 'function') {
-                    CoreActions.showToast('Imagen copiada al portapapeles. ¡Pégala en WhatsApp (Ctrl+V)!');
+                if (copiadaAlPortapapeles) {
+                    if (typeof CoreActions?.showToast === 'function') {
+                        CoreActions.showToast('Imagen del documento copiada. Pégala en WhatsApp con Ctrl+V.');
+                    }
+                } else if (cachedShareFile) {
+                    const url = URL.createObjectURL(cachedShareFile);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = fileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                    if (typeof CoreActions?.showToast === 'function') {
+                        CoreActions.showToast('Imagen descargada para adjuntar en WhatsApp.');
+                    }
                 }
 
                 const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(shareText || '')}`;
