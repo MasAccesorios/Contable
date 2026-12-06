@@ -200,19 +200,17 @@ export function openFacturaRowMenu({
         </button>
     `;
 
-    // 6. Editar Factura (solo si no está anulada)
-    if (!isAnulada) {
-        itemsHtml += `
-            <a href="#/ingresos/facturas/editar/${factura.id}" class="row-action-item btn-action-editar" title="Editar Factura">
-                <span class="d-flex align-items-center">
-                    <span class="row-action-icon" style="background: rgba(100, 116, 139, 0.1); color: #475569;">
-                        <i class="bi bi-pencil"></i>
-                    </span>
-                    <span>Editar factura</span>
+    // 6. Editar Factura
+    itemsHtml += `
+        <a href="#/ingresos/facturas/editar/${factura.id}" class="row-action-item btn-action-editar" title="Editar Factura">
+            <span class="d-flex align-items-center">
+                <span class="row-action-icon" style="background: rgba(100, 116, 139, 0.1); color: #475569;">
+                    <i class="bi bi-pencil"></i>
                 </span>
-            </a>
-        `;
-    }
+                <span>Editar factura</span>
+            </span>
+        </a>
+    `;
 
     // 7. Acciones Destructivas: Eliminar o Anular
     if (!isAnulada) {
@@ -394,19 +392,17 @@ export function openCotizacionRowMenu({
         </button>
     `;
 
-    // 3. Editar (solo si no está facturada)
-    if (!isFacturada) {
-        itemsHtml += `
-            <a href="#/ingresos/cotizaciones/editar/${cotizacion.id}" class="row-action-item btn-action-editar" title="Editar Cotización">
-                <span class="d-flex align-items-center">
-                    <span class="row-action-icon" style="background: rgba(100, 116, 139, 0.1); color: #475569;">
-                        <i class="bi bi-pencil"></i>
-                    </span>
-                    <span>Editar cotización</span>
+    // 3. Editar Cotización
+    itemsHtml += `
+        <a href="#/ingresos/cotizaciones/editar/${cotizacion.id}" class="row-action-item btn-action-editar" title="Editar Cotización">
+            <span class="d-flex align-items-center">
+                <span class="row-action-icon" style="background: rgba(100, 116, 139, 0.1); color: #475569;">
+                    <i class="bi bi-pencil"></i>
                 </span>
-            </a>
-        `;
-    }
+                <span>Editar cotización</span>
+            </span>
+        </a>
+    `;
 
     // 4. Imprimir / PDF
     itemsHtml += `
