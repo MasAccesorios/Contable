@@ -267,8 +267,11 @@ export const FacturasModule = {
                     <button type="button" class="btn btn-light border btn-sm px-3 fw-medium" id="btn-fac-drawer-close-bottom">
                         Cerrar
                     </button>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-light border btn-sm px-3 fw-medium text-secondary" id="btn-fac-drawer-imprimir" title="Imprimir o PDF">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 fw-medium" id="btn-fac-drawer-preview" title="Vista Previa, WhatsApp y Descarga">
+                            <i class="bi bi-file-earmark-richtext me-1"></i> Vista Previa
+                        </button>
+                        <button type="button" class="btn btn-light border btn-sm px-3 fw-medium text-secondary" id="btn-fac-drawer-imprimir" title="Imprimir directo">
                             <i class="bi bi-printer me-1"></i> Imprimir
                         </button>
                         <button type="button" class="btn btn-success btn-sm px-3 fw-medium text-white shadow-xs" id="btn-fac-drawer-abonar" title="Registrar Pago / Abono">
@@ -621,20 +624,27 @@ export const FacturasModule = {
                 `;
 
                 // Configurar Botones del Drawer
+                const ejecutarPrintDrawer = async (mode) => {
+                    const doc = await DB.get('facturas', id);
+                    if (!doc) return;
+                    const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
+                    const [clienteRes, prodsRes] = await Promise.all([
+                        doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
+                        pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
+                    ]);
+                    const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
+                    const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
+                    PrintManager.printDocument(doc, 'Factura de venta', contactos, productos, mode);
+                };
+
+                const btnDrawerPreview = element.querySelector('#btn-fac-drawer-preview');
+                if (btnDrawerPreview) {
+                    btnDrawerPreview.onclick = () => ejecutarPrintDrawer('preview');
+                }
+
                 const btnDrawerImprimir = element.querySelector('#btn-fac-drawer-imprimir');
                 if (btnDrawerImprimir) {
-                    btnDrawerImprimir.onclick = async () => {
-                        const doc = await DB.get('facturas', id);
-                        if (!doc) return;
-                        const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                        const [clienteRes, prodsRes] = await Promise.all([
-                            doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                            pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                        ]);
-                        const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                        const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                        PrintManager.printDocument(doc, 'Factura de venta', contactos, productos);
-                    };
+                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('print');
                 }
 
                 const btnDrawerAbonar = element.querySelector('#btn-fac-drawer-abonar');
@@ -1067,11 +1077,22 @@ export const FacturasModule = {
                 });
             });
 
-            // Quick View Button
+            // Quick View Button -> Abre Vista Previa directa (WhatsApp, descarga e impresión)
             element.querySelectorAll('.btn-quick-view-factura').forEach(btn => {
-                btn.addEventListener('click', (e) => {
+                btn.addEventListener('click', async (e) => {
                     e.stopPropagation();
-                    mostrarDrawer(btn.dataset.id);
+                    const id = btn.dataset.id;
+                    const doc = await DB.get('facturas', id);
+                    if (doc) {
+                        const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
+                        const [clienteRes, prodsRes] = await Promise.all([
+                            doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
+                            pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
+                        ]);
+                        const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
+                        const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
+                        PrintManager.printDocument(doc, 'Factura de venta', contactos, productos, 'preview');
+                    }
                 });
             });
 

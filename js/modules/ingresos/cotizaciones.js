@@ -277,8 +277,11 @@ export const CotizacionesModule = {
                     <button type="button" class="btn btn-light border btn-sm px-3 fw-medium" id="btn-cot-drawer-close-bottom">
                         Cerrar
                     </button>
-                    <div class="d-flex gap-2">
-                        <button type="button" class="btn btn-light border btn-sm px-3 fw-medium text-secondary" id="btn-cot-drawer-imprimir" title="Imprimir o PDF">
+                    <div class="d-flex gap-2 flex-wrap">
+                        <button type="button" class="btn btn-outline-secondary btn-sm px-3 fw-medium" id="btn-cot-drawer-preview" title="Vista Previa, WhatsApp y Descarga">
+                            <i class="bi bi-file-earmark-richtext me-1"></i> Vista Previa
+                        </button>
+                        <button type="button" class="btn btn-light border btn-sm px-3 fw-medium text-secondary" id="btn-cot-drawer-imprimir" title="Imprimir directo">
                             <i class="bi bi-printer me-1"></i> Imprimir
                         </button>
                         <button type="button" class="btn btn-outline-primary btn-sm px-3 fw-medium" id="btn-cot-drawer-editar" title="Editar">
@@ -551,7 +554,27 @@ export const CotizacionesModule = {
                     });
                 });
 
-                tbodyEl.querySelectorAll('.btn-quick-view-cot, .btn-menu-ver-cot').forEach(btn => {
+                const abrirPrintCotizacion = async (cotId, mode = 'print') => {
+                    const doc = await DB.get('cotizaciones', cotId);
+                    if (!doc) return;
+                    const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
+                    const [clienteRes, prodsRes] = await Promise.all([
+                        doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
+                        pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
+                    ]);
+                    const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
+                    const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
+                    PrintManager.printDocument(doc, 'Cotización', contactos, productos, mode);
+                };
+
+                tbodyEl.querySelectorAll('.btn-quick-view-cot').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        abrirPrintCotizacion(btn.dataset.id, 'preview');
+                    });
+                });
+
+                tbodyEl.querySelectorAll('.btn-menu-ver-cot').forEach(btn => {
                     btn.addEventListener('click', (e) => {
                         e.stopPropagation();
                         mostrarDrawer(btn.dataset.id);
@@ -559,20 +582,9 @@ export const CotizacionesModule = {
                 });
 
                 tbodyEl.querySelectorAll('.btn-imprimir-row').forEach(btn => {
-                    btn.addEventListener('click', async (e) => {
+                    btn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        const id = btn.dataset.id;
-                        const doc = await DB.get('cotizaciones', id);
-                        if (doc) {
-                            const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                            const [clienteRes, prodsRes] = await Promise.all([
-                                doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                                pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                            ]);
-                            const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                            const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                            PrintManager.printDocument(doc, 'Cotización', contactos, productos);
-                        }
+                        abrirPrintCotizacion(btn.dataset.id, 'print');
                     });
                 });
 
@@ -779,20 +791,27 @@ export const CotizacionesModule = {
                 `;
 
                 // Acciones de los botones del drawer
+                const ejecutarPrintDrawer = async (mode) => {
+                    const doc = await DB.get('cotizaciones', id);
+                    if (!doc) return;
+                    const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
+                    const [clienteRes, prodsRes] = await Promise.all([
+                        doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
+                        pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
+                    ]);
+                    const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
+                    const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
+                    PrintManager.printDocument(doc, 'Cotización', contactos, productos, mode);
+                };
+
+                const btnDrawerPreview = element.querySelector('#btn-cot-drawer-preview');
+                if (btnDrawerPreview) {
+                    btnDrawerPreview.onclick = () => ejecutarPrintDrawer('preview');
+                }
+
                 const btnDrawerImprimir = element.querySelector('#btn-cot-drawer-imprimir');
                 if (btnDrawerImprimir) {
-                    btnDrawerImprimir.onclick = async () => {
-                        const doc = await DB.get('cotizaciones', id);
-                        if (!doc) return;
-                        const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                        const [clienteRes, prodsRes] = await Promise.all([
-                            doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                            pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                        ]);
-                        const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                        const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                        PrintManager.printDocument(doc, 'Cotización', contactos, productos);
-                    };
+                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('print');
                 }
 
                 const btnDrawerEditar = element.querySelector('#btn-cot-drawer-editar');
