@@ -609,6 +609,11 @@ export const ContactosTemplates = {
                     </button>
                 </li>
                 <li class="nav-item">
+                    <button class="nav-link fw-medium text-muted" data-bs-toggle="tab" data-bs-target="#tab-drawer-historial-facturas" style="font-size: 12.5px;">
+                        <i class="bi bi-file-earmark-check me-1"></i> Historial Facturas (${(historialFacturas || []).length})
+                    </button>
+                </li>
+                <li class="nav-item">
                     <button class="nav-link fw-medium text-muted" data-bs-toggle="tab" data-bs-target="#tab-drawer-historial" style="font-size: 12.5px;">
                         <i class="bi bi-receipt me-1"></i> Recibos de Caja (${historialPagos.length})
                     </button>
@@ -671,7 +676,53 @@ export const ContactosTemplates = {
                     `}
                 </div>
 
-                <!-- TAB 2: RECIBOS DE CAJA / HISTORIAL PAGOS -->
+                <!-- TAB 2: HISTORIAL DE FACTURAS -->
+                <div class="tab-pane fade" id="tab-drawer-historial-facturas">
+                    ${(historialFacturas || []).length > 0 ? `
+                        <div class="table-responsive">
+                            <table class="table table-sm table-borderless align-middle mb-0" style="font-size: 12px;">
+                                <thead class="bg-light text-muted">
+                                    <tr>
+                                        <th class="py-2">Factura</th>
+                                        <th class="py-2">Fecha</th>
+                                        <th class="py-2">Estado</th>
+                                        <th class="py-2 text-end">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${historialFacturas.map(f => {
+                                        const est = String(f.estado || '').toLowerCase();
+                                        const badgeClass = (est === 'pagada' || est === 'cobrada')
+                                            ? 'bg-success-subtle text-success border border-success-subtle'
+                                            : (est === 'anulada' ? 'bg-secondary-subtle text-secondary border' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle');
+                                        return `
+                                        <tr class="border-bottom">
+                                            <td class="py-2">
+                                                <a href="#/ingresos/facturas/ver/${f.id}" class="fw-bold text-primary text-decoration-none" title="Ver factura">
+                                                    # ${escapeHtml(f.numero || f.id)}
+                                                </a>
+                                            </td>
+                                            <td class="py-2 text-muted">${formatFecha(f.fecha)}</td>
+                                            <td class="py-2">
+                                                <span class="badge ${badgeClass} text-capitalize">${escapeHtml(f.estado || 'Pendiente')}</span>
+                                            </td>
+                                            <td class="py-2 text-end tnum fw-bold">
+                                                ${formatMoney(f.total)}
+                                            </td>
+                                        </tr>`;
+                                    }).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    ` : `
+                        <div class="text-center py-4 text-muted bg-light rounded-3">
+                            <i class="bi bi-file-earmark-text text-secondary fs-2 d-block mb-1"></i>
+                            <span class="fw-medium">No se registran facturas de venta para este contacto.</span>
+                        </div>
+                    `}
+                </div>
+
+                <!-- TAB 3: RECIBOS DE CAJA / HISTORIAL PAGOS -->
                 <div class="tab-pane fade" id="tab-drawer-historial">
                     ${historialPagos.length > 0 ? `
                         <div class="table-responsive">
