@@ -211,12 +211,12 @@ export const PagosRealizadosEvents = {
             });
         }
 
-        // 3. Clic en fila para abrir el Drawer lateral
+        // 3. Clic en fila para abrir directamente la Vista Previa Oficial
         gridContainer.querySelectorAll('.row-pago').forEach(row => {
             row.addEventListener('click', (e) => {
                 if (e.target.closest('.btn-menu-row') || e.target.closest('.dropdown-menu') || e.target.closest('a') || e.target.closest('.btn-quick-print')) return;
                 const id = row.getAttribute('data-id');
-                this.mostrarDrawer(id);
+                this.mostrarDetalle(id, 'vista-previa');
             });
         });
 
@@ -225,7 +225,7 @@ export const PagosRealizadosEvents = {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const id = btn.getAttribute('data-id');
-                this.mostrarDrawer(id);
+                this.mostrarDetalle(id, 'vista-previa');
             });
         });
 
@@ -332,11 +332,7 @@ export const PagosRealizadosEvents = {
                                     m.mostrarDetalleTransaccion(data, async () => {
                                         await this.calcularKPIs();
                                         await this.cargarPagos();
-                                    });
-                                    setTimeout(() => {
-                                        const btnEdit = document.getElementById('btn-activar-edicion');
-                                        if (btnEdit) btnEdit.click();
-                                    }, 200);
+                                    }, { startInEditMode: true });
                                 }
                             });
                         });

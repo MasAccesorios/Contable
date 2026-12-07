@@ -630,7 +630,7 @@ export const PagosRealizadosTemplates = {
                             <i class="bi bi-printer"></i>
                         </button>
                         <button type="button" class="btn btn-sm btn-light border" id="btn-drawer-preview" title="Vista Previa Oficial">
-                            <i class="bi bi-file-earmark-image"></i>
+                            <i class="bi bi-file-earmark-image me-1"></i> Vista Previa Oficial
                         </button>
                         <button type="button" class="btn btn-sm btn-light border-0 ms-2 text-muted" id="btn-drawer-close" title="Cerrar panel">
                             <i class="bi bi-x-lg fs-6"></i>
