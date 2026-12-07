@@ -2,7 +2,7 @@ import DB from '../core/db.js';
 import { supabase } from '../core/supabase.js';
 import { applyCurrencyFormatting, parseCurrencyValue, escapeHtml } from './formatters.js';
 
-export async function mostrarDetalleTransaccion(t, onSuccess) {
+export async function mostrarDetalleTransaccion(t, onSuccess, { startInEditMode = false } = {}) {
     const { data: categoriasDB } = await supabase.from('categorias_contables').select('nombre').eq('estado', 'activa');
     const categoriasDin = categoriasDB ? categoriasDB.map(c => c.nombre) : [];
 
@@ -269,6 +269,10 @@ export async function mostrarDetalleTransaccion(t, onSuccess) {
                 document.getElementById('wrap-btn-guardar').style.display = 'block';
                 document.getElementById('btn-activar-edicion').style.display = 'none';
             });
+
+            if (startInEditMode) {
+                btnActivarEdicion.click();
+            }
         }
     }
 

@@ -160,11 +160,7 @@ export const PagosRecibidosEvents = {
                             this.state.view = 'lista';
                             await this.calcularKPIs();
                             await this.cargarPagos();
-                        });
-                        setTimeout(() => {
-                            const btnEdit = document.getElementById('btn-activar-edicion');
-                            if (btnEdit) btnEdit.click();
-                        }, 200);
+                        }, { startInEditMode: true });
                     }
                 });
             });
@@ -324,11 +320,7 @@ export const PagosRecibidosEvents = {
                                     m.mostrarDetalleTransaccion(data, async () => {
                                         await this.calcularKPIs();
                                         await this.cargarPagos();
-                                    });
-                                    setTimeout(() => {
-                                        const btnEdit = document.getElementById('btn-activar-edicion');
-                                        if (btnEdit) btnEdit.click();
-                                    }, 200);
+                                    }, { startInEditMode: true });
                                 }
                             });
                         });
