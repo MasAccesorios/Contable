@@ -204,12 +204,12 @@ export const PagosRecibidosEvents = {
             });
         }
 
-        // 3. Clic en fila para abrir el Drawer lateral de comprobante y trazabilidad
+        // 3. Clic en fila para abrir directamente la Vista Previa Oficial del comprobante
         gridContainer.querySelectorAll('.row-pago').forEach(row => {
             row.addEventListener('click', (e) => {
                 if (e.target.closest('.btn-menu-row') || e.target.closest('.dropdown-menu') || e.target.closest('a') || e.target.closest('.btn-quick-print')) return;
                 const id = row.getAttribute('data-id');
-                this.mostrarDrawer(id);
+                this.mostrarDetalle(id, 'vista-previa');
             });
         });
 
@@ -218,7 +218,7 @@ export const PagosRecibidosEvents = {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
                 const id = btn.getAttribute('data-id');
-                this.mostrarDrawer(id);
+                this.mostrarDetalle(id, 'vista-previa');
             });
         });
 
