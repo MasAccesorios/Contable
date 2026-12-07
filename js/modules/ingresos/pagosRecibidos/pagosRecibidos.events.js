@@ -151,18 +151,17 @@ export const PagosRecibidosEvents = {
         
         const btnEditarComprobante = container.querySelector('#btn-editar-comprobante');
         if (btnEditarComprobante) {
-            btnEditarComprobante.addEventListener('click', (e) => {
+            btnEditarComprobante.addEventListener('click', async (e) => {
                 const id = e.currentTarget.dataset.id;
-                import('../../../shared/transaccionModal.js').then(async m => {
-                    const { data } = await supabase.from('pagos_ingresos').select('*').eq('id', id).single();
-                    if (data) {
-                        m.mostrarDetalleTransaccion(data, async () => {
-                            this.state.view = 'lista';
-                            await this.calcularKPIs();
-                            await this.cargarPagos();
-                        }, { startInEditMode: true });
-                    }
-                });
+                const { data } = await supabase.from('pagos_ingresos').select('id, contacto_id, grupo_pago_id').eq('id', id).single();
+                if (data) {
+                    if (data.contacto_id) sessionStorage.setItem('clienteId', String(data.contacto_id));
+                    const param = data.grupo_pago_id
+                        ? `grupoId=${encodeURIComponent(data.grupo_pago_id)}`
+                        : `pagoId=${encodeURIComponent(data.id)}`;
+                    const clienteParam = data.contacto_id ? `clienteId=${data.contacto_id}&` : '';
+                    window.location.hash = `#/ingresos/pagos/nuevo?${clienteParam}${param}`;
+                }
             });
         }
     },
@@ -310,20 +309,19 @@ export const PagosRecibidosEvents = {
                 
                 const actionEditar = document.getElementById(`action-editar-${id}`);
                 if (actionEditar) {
-                    actionEditar.addEventListener('click', (ev) => {
+                    actionEditar.addEventListener('click', async (ev) => {
                         ev.preventDefault();
                         ev.stopPropagation();
                         window.cleanupFloatingElements();
-                        import('../../../shared/transaccionModal.js').then(m => {
-                            supabase.from('pagos_ingresos').select('*').eq('id', id).single().then(({data}) => {
-                                if (data) {
-                                    m.mostrarDetalleTransaccion(data, async () => {
-                                        await this.calcularKPIs();
-                                        await this.cargarPagos();
-                                    }, { startInEditMode: true });
-                                }
-                            });
-                        });
+                        const { data } = await supabase.from('pagos_ingresos').select('id, contacto_id, grupo_pago_id').eq('id', id).single();
+                        if (data) {
+                            if (data.contacto_id) sessionStorage.setItem('clienteId', String(data.contacto_id));
+                            const param = data.grupo_pago_id
+                                ? `grupoId=${encodeURIComponent(data.grupo_pago_id)}`
+                                : `pagoId=${encodeURIComponent(data.id)}`;
+                            const clienteParam = data.contacto_id ? `clienteId=${data.contacto_id}&` : '';
+                            window.location.hash = `#/ingresos/pagos/nuevo?${clienteParam}${param}`;
+                        }
                     });
                 }
 

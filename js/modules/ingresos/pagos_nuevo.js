@@ -35,12 +35,15 @@ export default {
         const urlParams = new URLSearchParams(hashParts[1] || '');
 
         const grupoId = urlParams.get('grupoId');
+        const pagoId = urlParams.get('pagoId');
         this.grupoId = grupoId || null;
+        this.pagoId = pagoId || null;
+        this.isEditMode = Boolean(this.grupoId || this.pagoId);
 
         if (urlParams.has('clienteId')) {
             sessionStorage.setItem('clienteId', urlParams.get('clienteId'));
             window.history.replaceState(null, '', window.location.pathname + hashParts[0]);
-        } else if (!this.grupoId) {
+        } else if (!this.isEditMode) {
             sessionStorage.removeItem('clienteId');
             sessionStorage.removeItem('currentCliente');
             localStorage.removeItem('clienteId');
@@ -76,11 +79,11 @@ export default {
             let facturasPendientesRPC = [];
 
             let pagosGrupo = [];
-            if (this.grupoId) {
-                const { data: pg, error: errPg } = await supabase
-                    .from('pagos_ingresos')
-                    .select('*')
-                    .eq('grupo_pago_id', this.grupoId);
+            if (this.isEditMode) {
+                const query = supabase.from('pagos_ingresos').select('*');
+                const { data: pg, error: errPg } = this.grupoId
+                    ? await query.eq('grupo_pago_id', this.grupoId)
+                    : await query.eq('id', this.pagoId);
                 if (errPg) console.error("Error fetching pagosGrupo:", errPg);
                 pagosGrupo = pg || [];
                 if (pagosGrupo.some(p => p.conciliacion_id !== null && p.conciliacion_id !== undefined)) {
@@ -122,7 +125,7 @@ export default {
                     };
                 });
 
-            if (this.grupoId && pagosGrupo.length > 0) {
+            if (this.isEditMode && pagosGrupo.length > 0) {
                 const facturasFaltantes = pagosGrupo.filter(
                     p => p.factura_id && !this.facturasData.some(f => String(f.id) === String(p.factura_id))
                 );
@@ -183,7 +186,7 @@ export default {
     },
 
     renderUI(element, cliente, cuentas) {
-        const cuentaSeleccionada = this.grupoId ? this.cuentaOriginal : null;
+        const cuentaSeleccionada = this.isEditMode ? this.cuentaOriginal : null;
         const cuentasActivas = (cuentas || []).filter(c => c.estado === 'active' || c.activo === true);
         const cuentasOptions = cuentasActivas.map(c => `
             <option value="${c.id}" ${cuentaSeleccionada && String(cuentaSeleccionada) === String(c.id) ? 'selected' : ''}>
@@ -191,10 +194,10 @@ export default {
             </option>
         `).join('');
 
-        const metodoSeleccionado = (this.grupoId && this.metodoOriginal) ? String(this.metodoOriginal).toLowerCase() : 'transferencia';
-        const fechaValor = (this.grupoId && this.fechaOriginal) ? this.fechaOriginal : getLocalDate();
-        const tituloVista = this.grupoId ? 'Editar Pago Agrupado' : 'Recibo de Caja / Cobro a Clientes';
-        const btnTexto = this.grupoId ? 'Guardar Cambios' : 'Registrar Pago';
+        const metodoSeleccionado = (this.isEditMode && this.metodoOriginal) ? String(this.metodoOriginal).toLowerCase() : 'transferencia';
+        const fechaValor = (this.isEditMode && this.fechaOriginal) ? this.fechaOriginal : getLocalDate();
+        const tituloVista = this.grupoId ? 'Editar Pago Agrupado' : (this.pagoId ? 'Editar Pago Recibido' : 'Recibo de Caja / Cobro a Clientes');
+        const btnTexto = this.isEditMode ? 'Guardar Cambios' : 'Registrar Pago';
         const avatar = getThirdPartyAvatar(cliente ? cliente.nombre : '');
 
         const facturasRows = this.facturasData.map(f => {
@@ -672,7 +675,7 @@ export default {
             });
         }
 
-        if (this.grupoId) {
+        if (this.isEditMode) {
             updateSum();
         }
 
@@ -745,6 +748,42 @@ export default {
                     CoreActions.showWarningModal("Pago actualizado exitosamente.");
                     window.location.hash = '#/ingresos/pagos-recibidos';
 
+                } else if (this.pagoId) {
+                    const inputLinea = Array.from(inputs).find(inp => String(inp.closest('tr')?.dataset?.pagoId) === String(this.pagoId));
+                    const nuevoMonto = inputLinea ? (parseCurrencyValue(inputLinea.value) || 0) : null;
+                    const updateData = {
+                        fecha: fecha,
+                        cuenta_id: parseInt(cuentaId, 10),
+                        metodo_pago: metodo,
+                        observaciones: element.querySelector('#pago-nota') ? element.querySelector('#pago-nota').value : this.observacionesOriginal
+                    };
+                    if (nuevoMonto !== null && nuevoMonto > 0) {
+                        updateData.monto = nuevoMonto;
+                    }
+
+                    const { data: pagoActualizado, error: errUpd } = await supabase
+                        .from('pagos_ingresos')
+                        .update(updateData)
+                        .eq('id', this.pagoId)
+                        .select()
+                        .single();
+                    if (errUpd) throw errUpd;
+
+                    if (pagoActualizado && pagoActualizado.factura_id) {
+                        const { data: transaccionesF } = await supabase.from('pagos_ingresos').select('*').eq('factura_id', pagoActualizado.factura_id);
+                        const { data: facturaF } = await supabase.from('facturas').select('*').eq('id', pagoActualizado.factura_id).single();
+                        if (facturaF && transaccionesF) {
+                            const { calcularEstadoFactura } = await import('../../shared/carteraUtils.js');
+                            facturaF.estado = 'pendiente';
+                            const txM = transaccionesF.map(tx => ({ ...tx, tipo: tx.tipo === 'in' ? 'ingreso' : 'egreso' }));
+                            const metricas = calcularEstadoFactura(facturaF, txM);
+                            await supabase.from('facturas').update({ estado: metricas.estado }).eq('id', facturaF.id);
+                        }
+                    }
+
+                    CoreActions.showWarningModal("Pago actualizado exitosamente.");
+                    window.location.hash = '#/ingresos/pagos-recibidos';
+
                 } else {
                     const abonos = [];
                     inputs.forEach(input => {
@@ -801,7 +840,7 @@ export default {
                 console.error("Error guardando transacciones:", error);
                 CoreActions.showWarningModal("Error al procesar el guardado de transacciones.");
                 btnRegistrar.disabled = false;
-                btnRegistrar.innerHTML = `<i class="bi bi-check-circle-fill"></i> ${this.grupoId ? 'Guardar Cambios' : 'Registrar Pago'}`;
+                btnRegistrar.innerHTML = `<i class="bi bi-check-circle-fill"></i> ${this.isEditMode ? 'Guardar Cambios' : 'Registrar Pago'}`;
             }
         });
     }
