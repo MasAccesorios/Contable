@@ -374,17 +374,17 @@ export const CoreActions = {
         // Extraer dinámicamente el HTML exacto del logo corporativo de la interfaz actual
         const interfaceLogo = document.querySelector('.brand .logo, aside .brand img');
         const logoHtmlReal = interfaceLogo ? interfaceLogo.outerHTML : `
-            <img src="LogoMas.png" alt="MAS Accesorios" style="max-height: 45px; object-fit: contain;">
+            <img src="LogoMas.png" alt="MAS Accesorios" style="max-height: 60px; object-fit: contain;">
         `;
 
         const cabeceraImpresion = `
             <div class="print-header" style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0c1a30; padding-bottom: 15px; margin-bottom: 25px;">
-                <div style="display: flex; align-items: center;">
-                    ${logoHtmlReal}
-                </div>
-                <div style="text-align: right; font-family: 'Inter', sans-serif;">
+                <div style="text-align: left; font-family: 'Inter', sans-serif;">
                     <h2 style="margin: 0; font-size: 14px; color: #0c1a30; font-weight: 700;">RECIBO DE CAJA</h2>
                     <p style="margin: 2px 0 0 0; font-size: 13px; font-weight: 700; color: #ef4444;">No. ${documentData.nroRecibo || documentData.id}</p>
+                </div>
+                <div style="display: flex; align-items: center; justify-content: flex-end;">
+                    ${logoHtmlReal}
                 </div>
             </div>
         `;

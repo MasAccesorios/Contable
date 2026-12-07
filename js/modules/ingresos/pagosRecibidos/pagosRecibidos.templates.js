@@ -150,14 +150,14 @@ export const PagosRecibidosTemplates = {
                     
                     <div class="mas-receipt-header d-flex justify-content-between align-items-center position-relative" style="z-index: 1;">
                         <div>
-                            <img src="LogoMas.png" alt="MAS Accesorios" style="max-height: 40px; object-fit: contain;">
-                        </div>
-                        <div class="text-end">
                             <h2 style="font-size: 20px; font-weight: 800; color: #0f172a; margin: 0 0 6px 0; letter-spacing: -0.5px;">RECIBO DE CAJA</h2>
-                            <div class="d-flex align-items-center justify-content-end gap-3">
+                            <div class="d-flex align-items-center justify-content-start gap-3">
                                 <span style="font-size: 13px; color: #64748b; font-weight: 500;">Nº <span style="color: #0f172a; font-weight: 700;">${t.grupo_pago_id ? (t.numero_recibo ? String(t.numero_recibo).padStart(4, '0') : t.grupo_pago_id) : (t.numero || t.id)}</span></span>
                                 <span class="mas-receipt-status-badge">Recibido</span>
                             </div>
+                        </div>
+                        <div class="text-end">
+                            <img src="LogoMas.png" alt="MAS Accesorios" style="max-height: 56px; object-fit: contain;">
                         </div>
                     </div>
 
