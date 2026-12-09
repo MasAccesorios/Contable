@@ -1264,7 +1264,7 @@ html[data-theme^="dark"] .quick-action-hub {
 
     @page hoja-media-carta {
         size: letter portrait;
-        margin: 10mm 14mm;
+        margin: 7mm 12mm;
     }
 
     @page hoja-carta-completa {
