@@ -19,7 +19,7 @@ export const PrintManager = {
         const style = document.createElement('style');
         style.id = 'print-page-override';
         style.textContent = pageSize === 'media-carta'
-            ? '@media print { @page { size: 139.7mm 215.9mm portrait; margin: 6mm 6mm; } }'
+            ? '@media print { @page { size: letter portrait; margin: 10mm 14mm; } }'
             : '@media print { @page { size: letter portrait; margin: 12mm 14mm; } }';
         document.head.appendChild(style);
     },
@@ -126,7 +126,7 @@ export const PrintManager = {
             closeHeader.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
             const sizeSelectorHtml = showPageSizeSelector ? `
                     <div class="btn-group btn-group-sm align-self-center me-2" role="group" aria-label="Tamaño de impresión">
-                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta Vertical (139.7 × 215.9 mm)">Media Carta</button>
+                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta (mitad superior de hoja Carta)">Media Carta</button>
                         <button type="button" class="btn ${activePageSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa" title="Carta Completa Vertical (215.9 × 279.4 mm)">Carta Completa</button>
                     </div>` : '';
             closeHeader.innerHTML = `
@@ -696,16 +696,16 @@ export const PrintManager = {
             totalDescuento += lineDisc;
 
             return `
-                <tr style="border-bottom: 1px solid #e2e8f0; font-size: 11px; color: #334155;">
-                    <td style="padding: 5px 4px; word-break: break-word; overflow-wrap: break-word; color: #64748b;">${escapeHtml(prod.sku) || 'N/A'}</td>
-                    <td style="padding: 5px 4px; word-break: break-word; overflow-wrap: break-word; white-space: normal;">
-                        <div style="font-weight: 500; color: #0f172a; line-height: 1.3;">${escapeHtml(prod.nombre) || 'Ítem sin nombre'}</div>
-                        ${det.descripcion_personalizada ? `<div style="font-size: 10px; color: #64748b; margin-top: 2px; line-height: 1.25;">${escapeHtml(det.descripcion_personalizada)}</div>` : ''}
+                <tr style="border-bottom: 1px solid #e2e8f0; font-size: 12.5px; color: #1e293b;">
+                    <td style="padding: 7px 6px; word-break: break-word; overflow-wrap: break-word; color: #475569; font-weight: 500;">${escapeHtml(prod.sku) || 'N/A'}</td>
+                    <td style="padding: 7px 6px; word-break: break-word; overflow-wrap: break-word; white-space: normal;">
+                        <div style="font-weight: 600; color: #0f172a; line-height: 1.35;">${escapeHtml(prod.nombre) || 'Ítem sin nombre'}</div>
+                        ${det.descripcion_personalizada ? `<div style="font-size: 11px; color: #475569; margin-top: 2px; line-height: 1.3;">${escapeHtml(det.descripcion_personalizada)}</div>` : ''}
                     </td>
-                    <td style="padding: 5px 4px; text-align: right; white-space: nowrap;">${formatMoney(price)}</td>
-                    <td style="padding: 5px 4px; text-align: center;">${qty}</td>
-                    <td style="padding: 5px 4px; text-align: right;">${discPct}%</td>
-                    <td style="padding: 5px 4px; text-align: right; white-space: nowrap; font-weight: 600; color: #0f172a;">${formatMoney(lineTotal)}</td>
+                    <td style="padding: 7px 6px; text-align: right; white-space: nowrap;">${formatMoney(price)}</td>
+                    <td style="padding: 7px 6px; text-align: center; font-weight: 500;">${qty}</td>
+                    <td style="padding: 7px 6px; text-align: right;">${discPct}%</td>
+                    <td style="padding: 7px 6px; text-align: right; white-space: nowrap; font-weight: 700; color: #0f172a;">${formatMoney(lineTotal)}</td>
                 </tr>
             `;
         }).join('');
@@ -713,52 +713,52 @@ export const PrintManager = {
         // 5. Construir HTML (Logo a la derecha para visibilidad con gancho de archivo)
         const htmlContent = `
             <!-- HEADER IMPRESIÓN -->
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid ${accentColor}; padding-bottom: 8px; margin-bottom: 10px;">
-                <div style="width: 58%;">
-                    <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; color: ${accentColor}; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; margin-bottom: 6px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid ${accentColor}; padding-bottom: 10px; margin-bottom: 14px;">
+                <div style="width: 60%;">
+                    <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; color: ${accentColor}; font-size: 12.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; padding: 4px 10px; border-radius: 5px; margin-bottom: 8px;">
                         ${escapeHtml(tipoDoc)} No. ${escapeHtml(String(numDisplay))}
                     </div>
-                    <div style="font-size: 11.5px; color: #475569; line-height: 1.45;">
-                        <div><strong style="color: #1e293b;">Expedición:</strong> ${escapeHtml(doc.fecha || '')}</div>
-                        <div><strong style="color: #1e293b;">${labelVencimiento}:</strong> ${escapeHtml(doc.vencimiento || doc.fecha || '')}</div>
+                    <div style="font-size: 12.5px; color: #334155; line-height: 1.55;">
+                        <div><strong style="color: #0f172a;">Expedición:</strong> ${escapeHtml(doc.fecha || '')}</div>
+                        <div><strong style="color: #0f172a;">${labelVencimiento}:</strong> ${escapeHtml(doc.vencimiento || doc.fecha || '')}</div>
                     </div>
                 </div>
-                <div style="text-align: right; width: 40%;">
-                    <img src="LogoMas.png?v=2" style="max-height: 68px; margin-bottom: 4px;" alt="Logo" onerror="this.style.display='none'">
-                    <p style="margin: 0; font-size: 12px; color: #475569; font-weight: 600;">Tel: 3158512091</p>
+                <div style="text-align: right; width: 38%;">
+                    <img src="LogoMas.png?v=2" style="max-height: 62px; display: block; margin-left: auto; margin-bottom: 4px;" alt="Logo" onerror="this.style.display='none'">
+                    <p style="margin: 0; font-size: 12.5px; color: #334155; font-weight: 600;">Tel: 3158512091</p>
                 </div>
             </div>
 
             <!-- INFO CLIENTE -->
-            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <div style="min-width: 50%;">
-                    <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; font-weight: 600;">Cliente</div>
-                    <div style="font-weight: 700; font-size: 13px; color: #0f172a;">${escapeHtml(cliente.nombre) || 'Sin cliente'}</div>
+                    <div style="font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: #475569; font-weight: 700; margin-bottom: 2px;">Cliente</div>
+                    <div style="font-weight: 700; font-size: 15px; color: #0f172a; line-height: 1.25;">${escapeHtml(cliente.nombre) || 'Sin cliente'}</div>
                 </div>
-                <div style="display: flex; gap: 18px; font-size: 11.5px; color: #334155;">
+                <div style="display: flex; gap: 20px; font-size: 12.5px; color: #1e293b;">
                     <div><strong style="color: #475569;">CC/NIT:</strong> ${escapeHtml(cliente.identificacion) || 'N/A'}</div>
                     <div><strong style="color: #475569;">Tel:</strong> ${escapeHtml(cliente.telefono) || 'N/A'}</div>
                 </div>
             </div>
 
             <!-- TABLA DE PRODUCTOS -->
-            <table style="width: 100% !important; border-collapse: collapse; margin-bottom: 10px; table-layout: fixed !important; display: table !important; box-sizing: border-box;">
+            <table style="width: 100% !important; border-collapse: collapse; margin-bottom: 14px; table-layout: fixed !important; display: table !important; box-sizing: border-box;">
                 <colgroup>
                     <col style="width: 11%;">
-                    <col style="width: 45%;">
-                    <col style="width: 14%;">
-                    <col style="width: 7%;">
-                    <col style="width: 7%;">
-                    <col style="width: 16%;">
+                    <col style="width: 41%;">
+                    <col style="width: 15%;">
+                    <col style="width: 8%;">
+                    <col style="width: 8%;">
+                    <col style="width: 17%;">
                 </colgroup>
                 <thead style="display: table-header-group !important;">
-                    <tr style="background-color: #f1f5f9; border-bottom: 2px solid ${accentColor}; color: #1e293b; font-size: 11.5px;">
-                        <th style="text-align: left; padding: 6px 4px;">Ref.</th>
-                        <th style="text-align: left; padding: 6px 4px;">Ítem / Descripción</th>
-                        <th style="text-align: right; padding: 6px 4px;">Precio</th>
-                        <th style="text-align: center; padding: 6px 4px;">Cant.</th>
-                        <th style="text-align: right; padding: 6px 4px;">Dto.</th>
-                        <th style="text-align: right; padding: 6px 4px;">Total</th>
+                    <tr style="background-color: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 2px solid ${accentColor}; color: #0f172a; font-size: 12px; font-weight: 700;">
+                        <th style="text-align: left; padding: 8px 6px;">Ref.</th>
+                        <th style="text-align: left; padding: 8px 6px;">Ítem / Descripción</th>
+                        <th style="text-align: right; padding: 8px 6px;">Precio</th>
+                        <th style="text-align: center; padding: 8px 6px;">Cant.</th>
+                        <th style="text-align: right; padding: 8px 6px;">Dto.</th>
+                        <th style="text-align: right; padding: 8px 6px;">Total</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -768,39 +768,39 @@ export const PrintManager = {
 
             <!-- FOOTER TOTALES -->
             <div style="page-break-inside: avoid;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-top: 8px; gap: 16px;">
-                    <div style="width: 55%;">
-                        <div style="color: #475569; font-size: 11.5px; font-weight: 700; margin-bottom: 4px; text-transform: uppercase;">Observaciones</div>
-                        <p style="font-size: 11px; color: #475569; margin: 0; line-height: 1.35; white-space: pre-line;">${escapeHtml(doc.notas) || 'Ninguna.'}</p>
+                <div style="display: flex; justify-content: space-between; align-items: stretch; margin-top: 10px; gap: 16px;">
+                    <div style="width: 56%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; box-sizing: border-box;">
+                        <div style="color: #334155; font-size: 11px; font-weight: 700; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.4px;">Observaciones</div>
+                        <p style="font-size: 12px; color: #334155; margin: 0; line-height: 1.4; white-space: pre-line;">${escapeHtml(doc.notas) || 'Ninguna.'}</p>
                     </div>
-                    <div style="width: 40%; background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px;">
-                        <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px; color: #475569;">
-                            <span>Subtotal</span><span>${formatMoney(subtotalBruto)}</span>
+                    <div style="width: 42%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; box-sizing: border-box;">
+                        <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; color: #334155;">
+                            <span>Subtotal</span><span style="white-space: nowrap;">${formatMoney(subtotalBruto)}</span>
                         </div>
                         ${totalDescuento > 0 ? `
-                        <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px; color: #dc2626;">
-                            <span>Descuento</span><span>- ${formatMoney(totalDescuento)}</span>
+                        <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px; color: #dc2626;">
+                            <span>Descuento</span><span style="white-space: nowrap;">- ${formatMoney(totalDescuento)}</span>
                         </div>` : ''}
-                        <div style="display: flex; justify-content: space-between; font-size: 14.5px; margin-top: 4px; padding-top: 5px; border-top: 1px solid #cbd5e1; color: #0f172a;">
-                            <strong>Total</strong><strong style="color: ${accentColor};">${formatMoney(doc.total)}</strong>
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 16px; margin-top: 6px; padding-top: 6px; border-top: 1.5px solid #cbd5e1; color: #0f172a;">
+                            <strong>Total</strong><strong style="color: ${accentColor}; white-space: nowrap;">${formatMoney(doc.total)}</strong>
                         </div>
-                        <div style="text-align: right; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                        <div style="text-align: right; font-size: 11.5px; color: #475569; margin-top: 4px;">
                             Cantidad de productos: <strong>${totalUnidades}</strong>
                         </div>
                     </div>
                 </div>
                 ${isCotizacion ? `
-                <div style="margin-top: 10px; padding-top: 6px; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 10px; color: #64748b; page-break-inside: avoid;">
+                <div style="margin-top: 12px; padding-top: 8px; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 11px; color: #475569; page-break-inside: avoid;">
                     Esta cotización está sujeta a disponibilidad de inventario. Precios expresados en pesos colombianos (COP).
                 </div>` : `
-                <div style="display: flex; justify-content: space-around; margin-top: 18px; margin-bottom: 6px; page-break-inside: avoid;">
-                    <div style="width: 38%; text-align: center;">
-                        <div style="border-bottom: 1px solid #475569; height: 22px;"></div>
-                        <p style="font-size: 10px; color: #475569; margin: 4px 0 0 0; font-weight: 600;">ELABORADO POR</p>
+                <div style="display: flex; justify-content: space-between; gap: 48px; margin-top: 24px; margin-bottom: 4px; padding: 0 24px; page-break-inside: avoid;">
+                    <div style="flex: 1; text-align: center;">
+                        <div style="border-bottom: 1px solid #334155; height: 26px;"></div>
+                        <p style="font-size: 11px; color: #334155; margin: 5px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">ELABORADO POR</p>
                     </div>
-                    <div style="width: 38%; text-align: center;">
-                        <div style="border-bottom: 1px solid #475569; height: 22px;"></div>
-                        <p style="font-size: 10px; color: #475569; margin: 4px 0 0 0; font-weight: 600;">RECIBIDO / CLIENTE</p>
+                    <div style="flex: 1; text-align: center;">
+                        <div style="border-bottom: 1px solid #334155; height: 26px;"></div>
+                        <p style="font-size: 11px; color: #334155; margin: 5px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">RECIBIDO / CLIENTE</p>
                     </div>
                 </div>`}
             </div>

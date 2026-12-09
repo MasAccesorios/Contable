@@ -1263,8 +1263,8 @@ html[data-theme^="dark"] .quick-action-hub {
     }
 
     @page hoja-media-carta {
-        size: 139.7mm 215.9mm portrait;
-        margin: 6mm 6mm;
+        size: letter portrait;
+        margin: 10mm 14mm;
     }
 
     @page hoja-carta-completa {
@@ -1361,7 +1361,7 @@ html[data-theme^="dark"] .quick-action-hub {
         width: 100% !important;
         min-height: auto !important;
         margin: 0 !important;
-        padding: 8px 12px !important;
+        padding: 0 !important;
         box-shadow: none !important;
     }
 }
