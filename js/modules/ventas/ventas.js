@@ -644,7 +644,7 @@ export const FacturasModule = {
 
                 const btnDrawerImprimir = element.querySelector('#btn-fac-drawer-imprimir');
                 if (btnDrawerImprimir) {
-                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('print');
+                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('preview');
                 }
 
                 const btnDrawerAbonar = element.querySelector('#btn-fac-drawer-abonar');
@@ -1077,41 +1077,32 @@ export const FacturasModule = {
                 });
             });
 
-            // Quick View Button -> Abre Vista Previa directa (WhatsApp, descarga e impresión)
+            const abrirPrintFactura = async (facId) => {
+                const doc = await DB.get('facturas', facId);
+                if (!doc) return;
+                const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
+                const [clienteRes, prodsRes] = await Promise.all([
+                    doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
+                    pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
+                ]);
+                const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
+                const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
+                PrintManager.printDocument(doc, 'Factura de venta', contactos, productos, 'preview');
+            };
+
+            // Quick View Button -> Abre centro unificado (WhatsApp, descarga e impresión)
             element.querySelectorAll('.btn-quick-view-factura').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
+                btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const id = btn.dataset.id;
-                    const doc = await DB.get('facturas', id);
-                    if (doc) {
-                        const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                        const [clienteRes, prodsRes] = await Promise.all([
-                            doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                            pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                        ]);
-                        const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                        const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                        PrintManager.printDocument(doc, 'Factura de venta', contactos, productos, 'preview');
-                    }
+                    abrirPrintFactura(btn.dataset.id);
                 });
             });
 
-            // Quick Print Button
+            // Quick Print Button -> Abre el mismo centro unificado
             element.querySelectorAll('.btn-imprimir-row').forEach(btn => {
-                btn.addEventListener('click', async (e) => {
+                btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const id = e.currentTarget.dataset.id;
-                    const doc = await DB.get('facturas', id);
-                    if (doc) {
-                        const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                        const [clienteRes, prodsRes] = await Promise.all([
-                            doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                            pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                        ]);
-                        const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                        const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                        PrintManager.printDocument(doc, 'Factura de venta', contactos, productos);
-                    }
+                    abrirPrintFactura(e.currentTarget.dataset.id);
                 });
             });
 
@@ -1144,14 +1135,10 @@ export const FacturasModule = {
                             mostrarDrawer(facId);
                         },
                         onImprimir: async (facId) => {
-                            const doc = await DB.get('facturas', facId);
-                            if (doc) {
-                                const [contactos, productos] = await Promise.all([
-                                    DB.getAll('contactos'),
-                                    DB.getAll('productos')
-                                ]);
-                                PrintManager.printDocument(doc, 'Factura de venta', contactos, productos);
-                            }
+                            await abrirPrintFactura(facId);
+                        },
+                        onWhatsApp: async (facObj) => {
+                            await abrirPrintFactura(facObj?.id || id);
                         },
                         onDuplicar: (facId) => {
                             window.location.hash = `#/ingresos/facturas/nueva?duplicar=${facId}`;
@@ -2194,7 +2181,7 @@ export const FacturasModule = {
                 }, 3000);
                 return;
             }
-            PrintManager.printDocument(factura, 'Factura de venta', contactos, productosFactura);
+            PrintManager.printDocument(factura, 'Factura de venta', contactos, productosFactura, 'preview');
         });
 
         // Evento Vista Previa Global (Acción Superior)

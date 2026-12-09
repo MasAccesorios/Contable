@@ -554,7 +554,7 @@ export const CotizacionesModule = {
                     });
                 });
 
-                const abrirPrintCotizacion = async (cotId, mode = 'print') => {
+                const abrirPrintCotizacion = async (cotId) => {
                     const doc = await DB.get('cotizaciones', cotId);
                     if (!doc) return;
                     const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
@@ -564,13 +564,13 @@ export const CotizacionesModule = {
                     ]);
                     const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
                     const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                    PrintManager.printDocument(doc, 'Cotización', contactos, productos, mode);
+                    PrintManager.printDocument(doc, 'Cotización', contactos, productos, 'preview');
                 };
 
                 tbodyEl.querySelectorAll('.btn-quick-view-cot').forEach(btn => {
                     btn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        abrirPrintCotizacion(btn.dataset.id, 'preview');
+                        abrirPrintCotizacion(btn.dataset.id);
                     });
                 });
 
@@ -584,7 +584,7 @@ export const CotizacionesModule = {
                 tbodyEl.querySelectorAll('.btn-imprimir-row').forEach(btn => {
                     btn.addEventListener('click', (e) => {
                         e.stopPropagation();
-                        abrirPrintCotizacion(btn.dataset.id, 'print');
+                        abrirPrintCotizacion(btn.dataset.id);
                     });
                 });
 
@@ -620,17 +620,10 @@ export const CotizacionesModule = {
                                 window.location.hash = `#/ingresos/facturas/ver/${facId}`;
                             },
                             onImprimir: async (cotId) => {
-                                const doc = await DB.get('cotizaciones', cotId);
-                                if (doc) {
-                                    const pIds = (doc.detalles || []).map(d => parseInt(d.productoId, 10)).filter(p => !isNaN(p) && p > 0);
-                                    const [clienteRes, prodsRes] = await Promise.all([
-                                        doc.clienteId ? supabase.from('contactos').select('*').eq('id', parseInt(doc.clienteId, 10)).single() : Promise.resolve({ data: null }),
-                                        pIds.length > 0 ? supabase.from('productos').select('*').in('id', pIds) : Promise.resolve({ data: [] })
-                                    ]);
-                                    const contactos = clienteRes.data ? [DB._mapToFrontend('contactos', clienteRes.data)] : [];
-                                    const productos = (prodsRes.data || []).map(p => DB._mapToFrontend('productos', p));
-                                    PrintManager.printDocument(doc, 'Cotización', contactos, productos);
-                                }
+                                await abrirPrintCotizacion(cotId);
+                            },
+                            onWhatsApp: async (cotObj) => {
+                                await abrirPrintCotizacion(cotObj?.id || id);
                             },
                             onDuplicar: (cotId) => {
                                 window.location.hash = `#/ingresos/cotizaciones/nueva?duplicar=${cotId}`;
@@ -811,7 +804,7 @@ export const CotizacionesModule = {
 
                 const btnDrawerImprimir = element.querySelector('#btn-cot-drawer-imprimir');
                 if (btnDrawerImprimir) {
-                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('print');
+                    btnDrawerImprimir.onclick = () => ejecutarPrintDrawer('preview');
                 }
 
                 const btnDrawerEditar = element.querySelector('#btn-cot-drawer-editar');
@@ -1984,7 +1977,7 @@ export const CotizacionesModule = {
                 }, 3000);
                 return;
             }
-            PrintManager.printDocument(cotizacion, 'Cotización', contactos, productos);
+            PrintManager.printDocument(cotizacion, 'Cotización', contactos, productos, 'preview');
         });
 
         // Evento Vista Previa Global (Acción Superior)

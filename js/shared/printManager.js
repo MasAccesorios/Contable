@@ -29,6 +29,34 @@ export const PrintManager = {
         if (prev) prev.remove();
     },
 
+    async _waitForImages(rootEl, timeoutMs = 2500) {
+        if (!rootEl) return;
+        const imgs = Array.from(rootEl.querySelectorAll('img'));
+        if (imgs.length === 0) return;
+
+        await Promise.all(imgs.map((img) => {
+            if (img.complete && img.naturalWidth > 0) {
+                return typeof img.decode === 'function' ? img.decode().catch(() => {}) : Promise.resolve();
+            }
+            return new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(timer);
+                    if (typeof img.decode === 'function' && img.naturalWidth > 0) {
+                        img.decode().catch(() => {}).finally(resolve);
+                    } else {
+                        resolve();
+                    }
+                };
+                const timer = setTimeout(finish, timeoutMs);
+                img.addEventListener('load', finish, { once: true });
+                img.addEventListener('error', finish, { once: true });
+            });
+        }));
+    },
+
     _renderPreviewShell(innerHtmlContent, options) {
         const { mode, fileName, title = 'Documento', printClass = 'hoja-dinamica', pageSize = null, showPageSizeSelector = false, shareText = 'Adjunto el documento solicitado.', phone = '' } = options;
         let activePageSize = pageSize || (printClass === 'hoja-media-carta' ? 'media-carta' : 'carta-completa');
@@ -59,11 +87,13 @@ export const PrintManager = {
                 window.cleanupFloatingElements();
             }
 
-            window.print();
+            this._waitForImages(printContainer).then(() => {
+                window.print();
+            });
             return;
         }
 
-        const oldContainer = document.querySelector('.print-document-template');
+        const oldContainer = document.querySelector('.print-document-template, #print-view-container');
         if (oldContainer) oldContainer.remove();
 
         const container = document.createElement('div');
@@ -85,6 +115,7 @@ export const PrintManager = {
             container.style.padding = '0';
             
             const closeHeader = document.createElement('div');
+            closeHeader.className = 'no-print';
             closeHeader.style.position = 'sticky';
             closeHeader.style.top = '0';
             closeHeader.style.zIndex = '1070';
@@ -108,15 +139,49 @@ export const PrintManager = {
                 </div>
             `;
 
+            let cachedShareFile = null;
+            let paperContent;
+            let scaleWrapper;
+            let applyResponsiveScale = null;
+            let cleanupPreview = null;
+            let precacheVersion = 0;
+
+            const applyPaperDimensions = () => {
+                if (!paperContent) return;
+                paperContent.style.width = '816px';
+                if (showPageSizeSelector) {
+                    if (activePageSize === 'media-carta') {
+                        paperContent.style.minHeight = 'auto';
+                        paperContent.style.padding = '32px 36px';
+                    } else {
+                        paperContent.style.minHeight = '1056px';
+                        paperContent.style.padding = '40px';
+                    }
+                } else if (printClass === 'hoja-dinamica') {
+                    paperContent.style.minHeight = '528px';
+                    paperContent.style.padding = '40px';
+                } else {
+                    paperContent.style.minHeight = '1056px';
+                    paperContent.style.padding = '40px';
+                }
+            };
+
             if (showPageSizeSelector) {
                 const btnMedia = closeHeader.querySelector('.btn-size-media-carta');
                 const btnCarta = closeHeader.querySelector('.btn-size-carta-completa');
                 const updateSizeUI = (newSize) => {
+                    if (activePageSize === newSize) return;
                     activePageSize = newSize;
                     container.classList.remove('hoja-media-carta', 'hoja-carta-completa');
                     container.classList.add(newSize === 'media-carta' ? 'hoja-media-carta' : 'hoja-carta-completa');
                     btnMedia.className = `btn ${newSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta`;
                     btnCarta.className = `btn ${newSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa`;
+                    applyPaperDimensions();
+                    if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
+                    cachedShareFile = null;
+                    btnCompartir.disabled = true;
+                    btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+                    precacheShareImage();
                 };
                 btnMedia?.addEventListener('click', () => updateSizeUI('media-carta'));
                 btnCarta?.addEventListener('click', () => updateSizeUI('carta-completa'));
@@ -129,7 +194,8 @@ export const PrintManager = {
             });
 
             const btnImprimir = closeHeader.querySelector('.btn-imprimir-preview');
-            btnImprimir?.addEventListener('click', () => {
+            btnImprimir?.addEventListener('click', async () => {
+                await this._waitForImages(paperContent);
                 closeHeader.classList.add('d-none');
                 const prevTransform = paperContent?.style.transform;
                 const prevOrigin = paperContent?.style.transformOrigin;
@@ -146,18 +212,19 @@ export const PrintManager = {
                 if (showPageSizeSelector || pageSize) {
                     this._injectPageSizeStyle(activePageSize);
                 }
-                const cleanupPreviewPrint = () => {
+                const restoreAfterPrint = () => {
                     this._removePageSizeStyle();
-                    window.removeEventListener('afterprint', cleanupPreviewPrint);
+                    closeHeader.classList.remove('d-none');
+                    if (paperContent && prevTransform !== undefined) paperContent.style.transform = prevTransform;
+                    if (paperContent && prevOrigin !== undefined) paperContent.style.transformOrigin = prevOrigin;
+                    if (scaleWrapper && prevW !== undefined) scaleWrapper.style.width = prevW;
+                    if (scaleWrapper && prevH !== undefined) scaleWrapper.style.height = prevH;
+                    if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
+                    window.removeEventListener('afterprint', restoreAfterPrint);
                 };
-                window.addEventListener('afterprint', cleanupPreviewPrint);
+                window.addEventListener('afterprint', restoreAfterPrint);
                 window.print();
-                closeHeader.classList.remove('d-none');
-                if (paperContent && prevTransform !== undefined) paperContent.style.transform = prevTransform;
-                if (paperContent && prevOrigin !== undefined) paperContent.style.transformOrigin = prevOrigin;
-                if (scaleWrapper && prevW !== undefined) scaleWrapper.style.width = prevW;
-                if (scaleWrapper && prevH !== undefined) scaleWrapper.style.height = prevH;
-                if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
+                restoreAfterPrint();
             });
             
             const btnCompartir = closeHeader.querySelector('.btn-compartir-preview');
@@ -166,13 +233,8 @@ export const PrintManager = {
             btnCompartir.disabled = true;
             btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
             
-            let cachedShareFile = null;
-            let paperContent;
-            let scaleWrapper;
-            let applyResponsiveScale = null;
-            let cleanupPreview = null;
-            
             const precacheShareImage = async () => {
+                const currentVersion = ++precacheVersion;
                 try {
                     if (!window.html2canvas) {
                         await new Promise((resolve, reject) => {
@@ -184,6 +246,7 @@ export const PrintManager = {
                         });
                     }
                     
+                    await this._waitForImages(paperContent);
                     const oldScrollTop = container.scrollTop;
                     container.scrollTop = 0;
                     
@@ -193,14 +256,18 @@ export const PrintManager = {
                     paperContent.style.transform = 'none';
                     paperContent.style.transformOrigin = 'top center';
 
+                    const captureHeight = Math.ceil(paperContent.scrollHeight || paperContent.offsetHeight || 528);
+
                     let canvas;
                     try {
                         canvas = await window.html2canvas(paperContent, { 
                             scale: 2,
                             useCORS: true,
                             backgroundColor: '#ffffff',
+                            width: 816,
+                            height: captureHeight,
                             windowWidth: 856,
-                            windowHeight: Math.max(1100, (paperContent.scrollHeight || 1056) + 40)
+                            windowHeight: captureHeight + 40
                         });
                     } finally {
                         paperContent.style.transform = savedTransform;
@@ -209,6 +276,7 @@ export const PrintManager = {
                     }
                     
                     container.scrollTop = oldScrollTop;
+                    if (currentVersion !== precacheVersion) return;
                     
                     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
                     if (!blob) throw new Error('Error al generar imagen');
@@ -219,6 +287,7 @@ export const PrintManager = {
                     btnCompartir.disabled = false;
                     
                 } catch (err) {
+                    if (currentVersion !== precacheVersion) return;
                     console.error('Error precargando imagen de compartir:', err);
                     btnCompartir.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Error al preparar';
                     if (window.CoreActions) {
@@ -338,18 +407,8 @@ export const PrintManager = {
             container.prepend(closeHeader);
 
             paperContent = document.createElement('div');
-            if (printClass === 'hoja-dinamica') {
-                paperContent.style.width = '816px';
-                paperContent.style.minHeight = '528px';
-            } else if (printClass === 'cuenta-cobro') {
-                paperContent.style.width = '816px';
-                paperContent.style.minHeight = '1056px';
-            } else {
-                paperContent.style.width = '816px';
-                paperContent.style.minHeight = '1056px';
-            }
+            applyPaperDimensions();
             paperContent.style.margin = '0 auto';
-            paperContent.style.padding = '40px';
             paperContent.style.boxSizing = 'border-box';
             paperContent.style.backgroundColor = '#fff';
             paperContent.style.boxShadow = '0 0 10px rgba(0,0,0,0.1)';
@@ -597,10 +656,10 @@ export const PrintManager = {
         });
     },
 
-    printDocument(doc, tipoDoc, contactos, productos, mode = 'print') {
+    printDocument(doc, tipoDoc, contactos, productos, mode = 'preview') {
 
         // 1. Limpiar cualquier contenedor de impresión previo si existe
-        const oldContainer = document.querySelector('.print-document-template');
+        const oldContainer = document.querySelector('.print-document-template, #print-view-container');
         if (oldContainer) oldContainer.remove();
 
         // 2. Detectar tamaño óptimo de hoja (Media Carta horizontal <= 8 ítems y notas cortas)
@@ -665,7 +724,7 @@ export const PrintManager = {
                     </div>
                 </div>
                 <div style="text-align: right; width: 40%;">
-                    <img src="LogoMas.png" style="max-height: 68px; margin-bottom: 4px;" alt="Logo" onerror="this.style.display='none'">
+                    <img src="LogoMas.png?v=2" style="max-height: 68px; margin-bottom: 4px;" alt="Logo" onerror="this.style.display='none'">
                     <p style="margin: 0; font-size: 12px; color: #475569; font-weight: 600;">Tel: 3158512091</p>
                 </div>
             </div>
