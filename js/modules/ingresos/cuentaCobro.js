@@ -156,7 +156,7 @@ export const CuentaCobroModule = {
             cliente_telefono: '',
             cliente_email: '',
             forma_pago: 'Contado',
-            medio_pago: 'Instrumento no definido',
+            medio_pago: 'Mercado Pago',
             detalles: [{ id: Date.now(), producto_id: '', nombre: '', sku: '', descripcion_personalizada: '', cantidad: 1, precio_unitario: 0, total: 0 }],
             subtotal: 0,
             impuestos: 0,
@@ -269,7 +269,15 @@ export const CuentaCobroModule = {
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label text-muted small fw-medium">Medio de Pago</label>
-                                <input type="text" id="cc-medio-pago" class="form-control" value="${escapeHtml(doc.medio_pago || 'Instrumento no definido')}" ${isViewOnly ? 'disabled' : ''}>
+                                <input type="text" id="cc-medio-pago" list="cc-medios-pago-list" class="form-control" value="${escapeHtml(doc.medio_pago || 'Mercado Pago')}" placeholder="Ej: Mercado Pago" ${isViewOnly ? 'disabled' : ''}>
+                                <datalist id="cc-medios-pago-list">
+                                    <option value="Mercado Pago"></option>
+                                    <option value="Transferencia bancaria"></option>
+                                    <option value="Nequi / DaviPlata"></option>
+                                    <option value="Llave Bre-B / Transfiya"></option>
+                                    <option value="Efectivo"></option>
+                                    <option value="Tarjeta débito / crédito"></option>
+                                </datalist>
                             </div>
                         </div>
                     </div>
@@ -314,7 +322,7 @@ export const CuentaCobroModule = {
                                     <span class="fw-bold" id="cc-subtotal" style="font-size: var(--fs-md); color: var(--text-body);">${formatMoney(doc.subtotal)}</span>
                                 </div>
                                 <div class="d-flex justify-content-between mb-3 pb-3 border-bottom">
-                                    <span class="text-muted fw-medium" style="font-size: var(--fs-md);">Impuestos (IVA):</span>
+                                    <span class="text-muted fw-medium" style="font-size: var(--fs-md);">IVA (No responsable):</span>
                                     <span class="fw-bold" id="cc-impuestos" style="font-size: var(--fs-md); color: var(--text-body);">${formatMoney(doc.impuestos)}</span>
                                 </div>
                                 <div class="d-flex justify-content-between align-items-center">

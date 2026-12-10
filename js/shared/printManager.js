@@ -163,7 +163,7 @@ export const PrintManager = {
         });
     },
 
-    async _printElementAsExactPdf(paperEl, { pageSize, minHeight, userSelectedPageSize = false } = {}) {
+    async _buildElementPdfBlob(paperEl, { pageSize, minHeight, userSelectedPageSize = false } = {}) {
         const { canvas, captureHeight } = await this._captureElementToCanvas(paperEl, {
             minHeight,
             scale: 3 // ~288 DPI sobre hoja Carta (8.5 in) para nitidez láser
@@ -171,11 +171,19 @@ export const PrintManager = {
         const effectivePageSize = (!userSelectedPageSize && pageSize === 'media-carta' && captureHeight > 560)
             ? 'carta-completa'
             : pageSize;
-        const pdfBlob = buildPdfBlobFromCanvas(canvas, {
+        return buildPdfBlobFromCanvas(canvas, {
             captureWidthPx: PAPER_WIDTH_PX,
             captureHeightPx: captureHeight,
             pageSize: effectivePageSize,
             jpegQuality: 0.96
+        });
+    },
+
+    async _printElementAsExactPdf(paperEl, { pageSize, minHeight, userSelectedPageSize = false } = {}) {
+        const pdfBlob = await this._buildElementPdfBlob(paperEl, {
+            pageSize,
+            minHeight,
+            userSelectedPageSize
         });
         return this._printPdfBlob(pdfBlob);
     },
@@ -371,6 +379,7 @@ export const PrintManager = {
                     <button class="btn btn-success btn-whatsapp-preview" title="Enviar reporte por WhatsApp"><i class="bi bi-whatsapp me-1"></i>WhatsApp</button>
                     <button class="btn btn-outline-primary btn-copiar-imagen-preview" title="Copiar imagen del documento al portapapeles"><i class="bi bi-clipboard me-1"></i>Copiar imagen</button>
                     <button class="btn btn-primary btn-compartir-preview" title="Compartir o descargar imagen"><i class="bi bi-share me-1"></i>Compartir / Descargar</button>
+                    <button class="btn btn-dark btn-descargar-pdf-preview" title="Descargar documento en formato PDF"><i class="bi bi-file-earmark-pdf me-1"></i>Descargar PDF</button>
                     <button class="btn btn-light border btn-imprimir-preview" title="Imprimir documento"><i class="bi bi-printer me-1"></i>Imprimir</button>
                     <button class="btn btn-danger btn-cerrar-preview" title="Cerrar vista"><i class="bi bi-x-circle me-1"></i>Cerrar</button>
                 </div>
@@ -449,6 +458,75 @@ export const PrintManager = {
                 this._removePageSizeStyle();
                 this._cleanupPdfPrintFrame();
                 container.remove();
+            });
+
+            const btnDescargarPdf = closeHeader.querySelector('.btn-descargar-pdf-preview');
+            const originalDescargarPdfHtml = btnDescargarPdf ? btnDescargarPdf.innerHTML : '';
+            let isDownloadingPdf = false;
+            btnDescargarPdf?.addEventListener('click', async () => {
+                if (isDownloadingPdf) return;
+                isDownloadingPdf = true;
+                btnDescargarPdf.disabled = true;
+                btnDescargarPdf.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Generando PDF...';
+
+                const oldScrollTop = container.scrollTop;
+                const savedTransform = paperContent?.style.transform;
+                const savedOrigin = paperContent?.style.transformOrigin;
+
+                try {
+                    container.scrollTop = 0;
+                    if (paperContent) {
+                        paperContent.style.transform = 'none';
+                        paperContent.style.transformOrigin = 'top center';
+                    }
+
+                    await Promise.all([
+                        this._waitForImages(paperContent),
+                        this._waitForFonts()
+                    ]);
+                    autoUpgradeIfOverflow();
+
+                    const paperMetrics = getPaperMetrics({ showPageSizeSelector, activePageSize, printClass });
+                    const pdfBlob = await this._buildElementPdfBlob(paperContent, {
+                        pageSize: activePageSize,
+                        minHeight: paperMetrics.minHeight,
+                        userSelectedPageSize
+                    });
+
+                    const pdfFileName = `${String(fileName || 'Documento').replace(/\.png$/i, '')}.pdf`;
+                    const pdfUrl = URL.createObjectURL(pdfBlob);
+                    const a = document.createElement('a');
+                    a.href = pdfUrl;
+                    a.download = pdfFileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    setTimeout(() => {
+                        try { URL.revokeObjectURL(pdfUrl); } catch (_) {}
+                    }, 5000);
+
+                    if (typeof CoreActions?.showToast === 'function') {
+                        CoreActions.showToast(`PDF descargado: ${pdfFileName}`);
+                    }
+                } catch (err) {
+                    console.error('Error al generar PDF descargable:', err);
+                    const msg = 'No se pudo generar el PDF. Verifica tu conexión a internet o intenta nuevamente.';
+                    if (window.CoreActions?.showWarningModal) {
+                        window.CoreActions.showWarningModal(msg);
+                    } else if (typeof CoreActions?.showWarningModal === 'function') {
+                        CoreActions.showWarningModal(msg);
+                    } else {
+                        alert(msg);
+                    }
+                } finally {
+                    if (paperContent && savedTransform !== undefined) paperContent.style.transform = savedTransform;
+                    if (paperContent && savedOrigin !== undefined) paperContent.style.transformOrigin = savedOrigin;
+                    container.scrollTop = oldScrollTop;
+                    if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
+                    btnDescargarPdf.innerHTML = originalDescargarPdfHtml;
+                    btnDescargarPdf.disabled = false;
+                    isDownloadingPdf = false;
+                }
             });
 
             const btnImprimir = closeHeader.querySelector('.btn-imprimir-preview');
@@ -888,148 +966,306 @@ export const PrintManager = {
         }
     },
 
+    _formatCuentaCobroNumber(doc = {}) {
+        const raw = doc.numero || parseInt(String(doc.id || '').replace(/\D/g, ''), 10) || doc.id || '0';
+        const str = String(raw).trim();
+        return /^\d+$/.test(str) && str.length < 4 ? str.padStart(4, '0') : str;
+    },
+
+    _formatFechaLegible(str, modo = 'corta') {
+        if (!str) return '—';
+        const raw = String(str).split('T')[0];
+        const parts = raw.split('-');
+        if (parts.length !== 3) return escapeHtml(raw);
+        const [anio, mesStr, diaStr] = parts;
+        const mesIdx = parseInt(mesStr, 10) - 1;
+        const diaNum = parseInt(diaStr, 10);
+        if (modo === 'larga' && mesIdx >= 0 && mesIdx <= 11 && !isNaN(diaNum)) {
+            const meses = [
+                'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+                'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+            ];
+            return `${diaNum} de ${meses[mesIdx]} de ${anio}`;
+        }
+        return `${diaStr}/${mesStr}/${anio}`;
+    },
+
+    buildCuentaCobroHtml(doc = {}) {
+        const formatMoney = (val) => '$ ' + parseFloat(val || 0).toLocaleString('es-CO', {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+        });
+
+        const numPadded = this._formatCuentaCobroNumber(doc);
+        const detalles = Array.isArray(doc.detalles) ? doc.detalles : [];
+        const formaPago = String(doc.forma_pago || 'Contado').trim() || 'Contado';
+        const esContado = formaPago.toLowerCase() === 'contado';
+        const estadoLower = String(doc.estado || '').trim().toLowerCase();
+        const esCancelada = esContado || estadoLower === 'cobrada' || estadoLower === 'pagada';
+
+        const medioPagoRaw = String(doc.medio_pago || '').trim();
+        const medioPagoDisplay = (!medioPagoRaw || medioPagoRaw.toLowerCase() === 'instrumento no definido')
+            ? 'No especificado'
+            : medioPagoRaw;
+
+        const fechaExpLarga = this._formatFechaLegible(doc.fecha, 'larga');
+        const fechaExpCorta = this._formatFechaLegible(doc.fecha, 'corta');
+        const fechaVencCorta = this._formatFechaLegible(doc.fecha_vencimiento || doc.fecha, 'corta');
+        const mostrarVencimiento = !esContado || (doc.fecha_vencimiento && String(doc.fecha_vencimiento).split('T')[0] !== String(doc.fecha || '').split('T')[0]);
+
+        let totalUnidades = 0;
+        let subtotalCalculado = 0;
+        const rowsHtml = detalles.map((det, idx) => {
+            const qty = parseFloat(det.cantidad) || 0;
+            const unitPrice = parseFloat(det.precio_unitario) || 0;
+            const lineSubtotal = qty * unitPrice;
+            totalUnidades += qty;
+            subtotalCalculado += lineSubtotal;
+
+            const itemNum = String(idx + 1).padStart(2, '0');
+            return `
+                <tr style="border-bottom: 1px solid #e5e7eb; font-size: 11px; color: #1f2937;">
+                    <td style="padding: 9px 6px; text-align: center; color: #6b7280; font-variant-numeric: tabular-nums; vertical-align: top;">${itemNum}</td>
+                    <td style="padding: 9px 8px; vertical-align: top; word-break: break-word; overflow-wrap: break-word;">
+                        <div style="font-weight: 600; color: #111827; line-height: 1.35;">${escapeHtml(det.nombre) || 'Ítem sin nombre'}</div>
+                        ${det.sku ? `<div style="font-size: 9.5px; color: #6b7280; margin-top: 2px;">Ref. / SKU: ${escapeHtml(det.sku)}</div>` : ''}
+                        ${det.descripcion_personalizada ? `<div style="font-size: 10px; color: #4b5563; margin-top: 2px; line-height: 1.35;">${escapeHtml(det.descripcion_personalizada)}</div>` : ''}
+                    </td>
+                    <td style="padding: 9px 6px; text-align: center; font-variant-numeric: tabular-nums; vertical-align: top;">${qty}</td>
+                    <td style="padding: 9px 8px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; vertical-align: top;">${formatMoney(unitPrice)}</td>
+                    <td style="padding: 9px 8px; text-align: right; white-space: nowrap; font-weight: 600; color: #111827; font-variant-numeric: tabular-nums; vertical-align: top;">${formatMoney(lineSubtotal)}</td>
+                </tr>
+            `;
+        }).join('');
+
+        const subtotalDoc = parseFloat(doc.subtotal) || subtotalCalculado;
+        const impuestosDoc = parseFloat(doc.impuestos) || 0;
+        const totalDoc = parseFloat(doc.total) || (subtotalDoc + impuestosDoc);
+
+        const dirPartes = [doc.cliente_direccion, doc.cliente_ciudad].map(v => String(v || '').trim()).filter(Boolean);
+        const direccionCompleta = dirPartes.join(' · ');
+
+        const clienteRows = [
+            doc.cliente_nit ? `<tr><td style="padding: 2px 8px 2px 0; color: #6b7280; width: 78px; vertical-align: top;">NIT / C.C.:</td><td style="padding: 2px 0; color: #111827; font-weight: 500;">${escapeHtml(doc.cliente_nit)}</td></tr>` : '',
+            direccionCompleta ? `<tr><td style="padding: 2px 8px 2px 0; color: #6b7280; vertical-align: top;">Dirección:</td><td style="padding: 2px 0; color: #374151;">${escapeHtml(direccionCompleta)}</td></tr>` : '',
+            doc.cliente_telefono ? `<tr><td style="padding: 2px 8px 2px 0; color: #6b7280; vertical-align: top;">Teléfono:</td><td style="padding: 2px 0; color: #374151;">${escapeHtml(doc.cliente_telefono)}</td></tr>` : '',
+            doc.cliente_email ? `<tr><td style="padding: 2px 8px 2px 0; color: #6b7280; vertical-align: top;">Correo:</td><td style="padding: 2px 0; color: #374151;">${escapeHtml(doc.cliente_email)}</td></tr>` : ''
+        ].filter(Boolean).join('');
+
+        const textoConcepto = esCancelada
+            ? `Por concepto de la venta de los siguientes bienes y/o servicios prestados por <strong style="color: #111827;">DIEGO IZQUIERDO</strong> (C.C. / NIT 79981638-4):`
+            : `Certifico que el adquiriente identificado arriba adeuda a <strong style="color: #111827;">DIEGO IZQUIERDO</strong> (C.C. / NIT 79981638-4) el valor correspondiente a los siguientes bienes y/o servicios:`;
+
+        const valorEnLetras = numeroALetras(totalDoc).toUpperCase();
+
+        return `
+            <div class="cuenta-cobro-sheet" style="display: flex; flex-direction: column; min-height: 976px; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #111827;">
+                <div style="flex: 1 0 auto;">
+                    <!-- MEMBRETE SUPERIOR -->
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f2942; padding-bottom: 14px; margin-bottom: 16px;">
+                        <div style="width: 63%; display: flex; align-items: flex-start; gap: 14px;">
+                            <div style="flex-shrink: 0; padding-right: 12px; border-right: 1px solid #d1d5db; display: flex; align-items: center; min-height: 44px;">
+                                <img src="LogoMas.png?v=2" alt="Logo" style="max-height: 36px; max-width: 96px; object-fit: contain; display: block; opacity: 0.92;" onerror="this.parentElement.style.display='none'">
+                            </div>
+                            <div style="min-width: 0;">
+                                <div style="font-size: 16px; font-weight: 700; color: #0f2942; letter-spacing: 0.4px; line-height: 1.2;">DIEGO IZQUIERDO</div>
+                                <div style="font-size: 10.5px; color: #1f2937; font-weight: 600; margin-top: 3px;">C.C. / NIT: 79981638-4 &middot; <span style="font-weight: 500; color: #4b5563;">No responsable de IVA</span></div>
+                                <div style="font-size: 10px; color: #6b7280; margin-top: 3px; line-height: 1.45;">
+                                    Cra. 111A No. 148-50 4-1404 &middot; Bogotá D.C., Colombia<br>
+                                    Tel: +57 315 851 2091 &middot; mauricioizquierdo@gmail.com
+                                </div>
+                            </div>
+                        </div>
+
+                        <div style="width: 34%; border: 1px solid #cbd5e1; background-color: #f8fafc; padding: 10px 14px; text-align: right; box-sizing: border-box;">
+                            <div style="font-size: 10.5px; font-weight: 700; color: #0f2942; letter-spacing: 1.1px; text-transform: uppercase;">CUENTA DE COBRO</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #111827; margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: 0.3px;">No. ${escapeHtml(numPadded)}</div>
+                            <div style="border-top: 1px solid #e2e8f0; margin-top: 7px; padding-top: 6px; font-size: 9.5px; color: #4b5563; line-height: 1.35;">
+                                <div>Bogotá D.C., ${escapeHtml(fechaExpLarga)}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BLOQUE ADQUIRIENTE Y CONDICIONES -->
+                    <div style="display: flex; border: 1px solid #d1d5db; margin-bottom: 14px;">
+                        <div style="width: 57%; padding: 11px 14px; box-sizing: border-box;">
+                            <div style="font-size: 9px; font-weight: 700; color: #4b5563; text-transform: uppercase; letter-spacing: 0.8px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; margin-bottom: 7px;">
+                                Adquiriente / Cliente
+                            </div>
+                            <div style="font-size: 12.5px; font-weight: 700; color: #111827; margin-bottom: 5px; line-height: 1.3;">
+                                ${escapeHtml(doc.cliente_razon_social) || 'Cliente'}
+                            </div>
+                            ${clienteRows ? `
+                            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px; line-height: 1.4; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 76px;">
+                                    <col>
+                                </colgroup>
+                                ${clienteRows}
+                            </table>` : ''}
+                        </div>
+
+                        <div style="width: 43%; padding: 11px 14px; border-left: 1px solid #d1d5db; background-color: #fcfcfd; box-sizing: border-box;">
+                            <div style="font-size: 9px; font-weight: 700; color: #4b5563; text-transform: uppercase; letter-spacing: 0.8px; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; margin-bottom: 7px;">
+                                Datos de la Operación
+                            </div>
+                            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px; line-height: 1.45; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 50%;">
+                                    <col style="width: 50%;">
+                                </colgroup>
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Fecha de expedición:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #111827; font-weight: 500; font-variant-numeric: tabular-nums;">${escapeHtml(fechaExpCorta)}</td>
+                                </tr>
+                                ${mostrarVencimiento ? `
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Fecha de vencimiento:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #111827; font-weight: 500; font-variant-numeric: tabular-nums;">${escapeHtml(fechaVencCorta)}</td>
+                                </tr>` : ''}
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Forma de pago:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #111827; font-weight: 600;">${escapeHtml(formaPago)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Medio de pago:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #111827; font-weight: 500;">${escapeHtml(medioPagoDisplay)}</td>
+                                </tr>
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Moneda:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #374151;">Pesos Colombianos (COP)</td>
+                                </tr>
+                                ${esCancelada ? `
+                                <tr>
+                                    <td style="padding: 2px 6px 2px 0; color: #6b7280; white-space: nowrap;">Estado:</td>
+                                    <td style="padding: 2px 0; text-align: right; color: #0f2942; font-weight: 700;">Cancelada</td>
+                                </tr>` : ''}
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TEXTO INTRODUCTORIO -->
+                    <p style="font-size: 10.5px; color: #374151; margin: 0 0 10px 0; line-height: 1.45;">
+                        ${textoConcepto}
+                    </p>
+
+                    <!-- TABLA DE CONCEPTOS -->
+                    <table style="width: 100% !important; border-collapse: collapse; margin-bottom: 14px; table-layout: fixed !important;">
+                        <colgroup>
+                            <col style="width: 6%;">
+                            <col style="width: 50%;">
+                            <col style="width: 10%;">
+                            <col style="width: 17%;">
+                            <col style="width: 17%;">
+                        </colgroup>
+                        <thead>
+                            <tr style="background-color: #f8fafc; border-top: 1.5px solid #0f2942; border-bottom: 1.5px solid #0f2942; color: #0f2942; font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px;">
+                                <th style="text-align: center; padding: 8px 6px;">#</th>
+                                <th style="text-align: left; padding: 8px 8px;">Descripción</th>
+                                <th style="text-align: center; padding: 8px 6px;">Cant.</th>
+                                <th style="text-align: right; padding: 8px 8px;">Valor Unitario</th>
+                                <th style="text-align: right; padding: 8px 8px;">Valor Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml || '<tr><td colspan="5" style="padding: 14px 8px; text-align: center; font-size: 11px; color: #6b7280; border-bottom: 1px solid #e5e7eb;">Sin conceptos registrados</td></tr>'}
+                        </tbody>
+                    </table>
+
+                    <!-- RESUMEN: VALOR EN LETRAS + TOTALES -->
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 18px;">
+                        <div style="width: 56%; border: 1px solid #e5e7eb; background-color: #fafafa; padding: 10px 12px; box-sizing: border-box;">
+                            <div style="font-size: 8.5px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 3px;">Valor en Letras</div>
+                            <div style="font-size: 10.5px; font-weight: 600; color: #111827; line-height: 1.4;">${escapeHtml(valorEnLetras)}</div>
+                            <div style="margin-top: 7px; padding-top: 6px; border-top: 1px solid #e5e7eb; font-size: 9.5px; color: #4b5563;">
+                                Total unidades: <strong style="color: #111827;">${totalUnidades}</strong> &middot; Régimen: No responsable de IVA (Art. 437 E.T.)
+                            </div>
+                        </div>
+
+                        <div style="width: 40%; box-sizing: border-box;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 11px; color: #374151; font-variant-numeric: tabular-nums; table-layout: fixed;">
+                                <colgroup>
+                                    <col style="width: 48%;">
+                                    <col style="width: 52%;">
+                                </colgroup>
+                                <tr style="border-bottom: 1px solid #e5e7eb;">
+                                    <td style="padding: 6px 8px; text-align: right; color: #6b7280;">Subtotal</td>
+                                    <td style="padding: 6px 8px; text-align: right; font-weight: 600; color: #111827; white-space: nowrap;">${formatMoney(subtotalDoc)}</td>
+                                </tr>
+                                ${impuestosDoc > 0 ? `
+                                <tr style="border-bottom: 1px solid #e5e7eb;">
+                                    <td style="padding: 6px 8px; text-align: right; color: #6b7280;">Impuestos</td>
+                                    <td style="padding: 6px 8px; text-align: right; font-weight: 600; color: #111827; white-space: nowrap;">${formatMoney(impuestosDoc)}</td>
+                                </tr>` : ''}
+                                <tr style="background-color: #f8fafc; border-top: 1.5px solid #0f2942; border-bottom: 2px solid #0f2942;">
+                                    <td style="padding: 9px 8px; text-align: right; font-weight: 700; color: #0f2942; font-size: 12px; letter-spacing: 0.4px; white-space: nowrap;">${esCancelada ? 'VALOR TOTAL' : 'TOTAL A PAGAR'}</td>
+                                    <td style="padding: 9px 8px; text-align: right; font-weight: 700; color: #0f2942; font-size: 14px; white-space: nowrap;">${formatMoney(totalDoc)}</td>
+                                </tr>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PIE TRIBUTARIO Y FIRMA -->
+                <div style="margin-top: auto; padding-top: 16px; page-break-inside: avoid;">
+                    <div style="border-top: 1px solid #d1d5db; padding-top: 10px; margin-bottom: 22px;">
+                        <div style="font-size: 8.5px; font-weight: 700; color: #4b5563; text-transform: uppercase; letter-spacing: 0.7px; margin-bottom: 4px;">
+                            Declaración Tributaria y Soporte Contable
+                        </div>
+                        <p style="font-size: 9.5px; color: #4b5563; line-height: 1.5; text-align: justify; margin: 0;">
+                            Certifico bajo la gravedad de juramento que actúo como persona natural no responsable del Impuesto sobre las Ventas (IVA) y no obligada a expedir factura electrónica de venta, de conformidad con los artículos 437 y 616-2 del Estatuto Tributario. Este documento constituye soporte comercial de la operación para fines contables y para la generación del Documento Soporte en Adquisiciones efectuadas a sujetos no obligados a expedir factura de venta.
+                        </p>
+                        ${esCancelada ? `
+                        <p style="font-size: 9.5px; color: #1f2937; margin: 6px 0 0 0;">
+                            <strong>Nota de pago:</strong> Operación cancelada de contado mediante ${escapeHtml(medioPagoDisplay)}.
+                        </p>` : ''}
+                    </div>
+
+                    <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 36px; margin-bottom: 16px;">
+                        <div style="width: 44%;">
+                            <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Atentamente,</div>
+                            <div style="height: 44px; border-bottom: 1px solid #374151; margin-bottom: 6px;"></div>
+                            <div style="font-size: 11px; font-weight: 700; color: #111827;">DIEGO IZQUIERDO</div>
+                            <div style="font-size: 9.5px; color: #4b5563;">C.C. / NIT: 79981638-4</div>
+                            <div style="font-size: 9px; color: #6b7280; margin-top: 1px;">Tel: +57 315 851 2091 &middot; mauricioizquierdo@gmail.com</div>
+                        </div>
+                        ${!esCancelada ? `
+                        <div style="width: 44%;">
+                            <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Recibido y aceptado por:</div>
+                            <div style="height: 44px; border-bottom: 1px solid #374151; margin-bottom: 6px;"></div>
+                            <div style="font-size: 11px; font-weight: 700; color: #111827; text-transform: uppercase;">${escapeHtml(doc.cliente_razon_social) || 'ADQUIRIENTE'}</div>
+                            <div style="font-size: 9.5px; color: #4b5563;">${doc.cliente_nit ? `NIT / C.C.: ${escapeHtml(doc.cliente_nit)}` : 'Firma, nombre y fecha de recibido'}</div>
+                        </div>` : ''}
+                    </div>
+
+                    <div style="border-top: 1px solid #e5e7eb; padding-top: 7px; display: flex; justify-content: space-between; font-size: 8.5px; color: #9ca3af;">
+                        <span>DIEGO IZQUIERDO &middot; C.C. / NIT 79981638-4 &middot; Bogotá D.C.</span>
+                        <span>Cuenta de Cobro No. ${escapeHtml(numPadded)}</span>
+                    </div>
+                </div>
+            </div>
+        `;
+    },
+
     printCuentaCobro(doc, mode = 'print') {
         const oldContainer = document.querySelector('.print-document-template');
         if (oldContainer) oldContainer.remove();
 
         const formatMoney = (val) => '$ ' + parseFloat(val || 0).toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-        const numDisplay = doc.numero || parseInt(String(doc.id).replace(/\D/g, ''), 10) || doc.id;
-        
-        const rowsHtml = (doc.detalles || []).map(det => {
-            const subtotal = (det.cantidad || 0) * (det.precio_unitario || 0);
-            return `
-                <tr style="border-bottom: 1px solid #dee2e6; font-size: 14px; color: #495057;">
-                    <td style="padding: 8px 4px;">
-                        <div style="font-weight: 600; color: #212529;">${escapeHtml(det.nombre) || 'Ítem sin nombre'}</div>
-                        ${det.sku ? `<div style="font-size: 12px; color: #6c757d; margin-top: 3px;">SKU: ${escapeHtml(det.sku)}</div>` : ''}
-                        ${det.descripcion_personalizada ? `<div style="font-size: 12px; color: #212529; margin-top: 3px;">${escapeHtml(det.descripcion_personalizada)}</div>` : ''}
-                    </td>
-                    <td style="padding: 8px 4px; text-align: center;">${det.cantidad}</td>
-                    <td style="padding: 8px 4px; text-align: right;">${formatMoney(det.precio_unitario)}</td>
-                    <td style="padding: 8px 4px; text-align: right;">${formatMoney(subtotal)}</td>
-                </tr>
-            `;
-        }).join('');
+        const numPadded = this._formatCuentaCobroNumber(doc);
+        const esContado = String(doc.forma_pago || 'Contado').trim().toLowerCase() === 'contado';
+        const htmlContent = this.buildCuentaCobroHtml(doc);
 
-        const htmlContent = `
-            <!-- HEADER -->
-            <div style="display: flex; justify-content: space-between; align-items: start; border-bottom: 2px solid #e9ecef; padding-bottom: 10px; margin-bottom: 15px;">
-                <div style="width: 50%;">
-                    <h1 style="color: #1a365d; font-size: 24px; margin: 0 0 10px 0; font-weight: 700;">DIEGO IZQUIERDO</h1>
-                    <div style="font-size: 13px; color: #495057; line-height: 1.5;">
-                        <strong style="color: #212529;">NIT:</strong> 79981638-4<br>
-                        <strong style="color: #212529;">Dirección:</strong> Cra.111A No.148-50 4-1404<br>
-                        <strong style="color: #212529;">Teléfono:</strong> +57 3158512091
-                    </div>
-                    <span style="display: inline-block; background-color: #f8f9fa; border: 1px solid #dee2e6; padding: 2px 6px; font-size: 10px; border-radius: 4px; margin-top: 8px; color: #6c757d;">No responsable de IVA</span>
-                </div>
-                <div style="width: 45%; text-align: right; background-color: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 15px; box-sizing: border-box;">
-                    <h2 style="color: #2b6cb0; font-size: 18px; margin: 0 0 5px 0;">CUENTA DE COBRO</h2>
-                    <h3 style="color: #e53e3e; font-size: 20px; margin: 0 0 5px 0;">No. ${numDisplay}</h3>
-                    <p style="font-size: 10px; color: #6c757d; margin: 0;">Documento equivalente / Cuenta original</p>
-                </div>
-            </div>
-
-            <!-- CLIENT AND PAYMENT INFO -->
-            <div style="display: flex; justify-content: space-between; margin-bottom: 15px;">
-                <div style="width: 48%; border: 1px solid #e9ecef; border-radius: 8px; overflow: hidden;">
-                    <div style="background-color: #f8f9fa; padding: 10px 15px; border-bottom: 1px solid #e9ecef;">
-                        <strong style="color: #2b6cb0; font-size: 12px; letter-spacing: 0.5px;">DATOS DEL CLIENTE</strong>
-                    </div>
-                    <div style="padding: 10px; font-size: 14px; color: #495057;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr><td style="padding-bottom: 5px; width: 30%; white-space: nowrap;"><strong>Razón Social:</strong></td><td style="padding-bottom: 5px; padding-left: 5px;">${escapeHtml(doc.cliente_razon_social) || ''}</td></tr>
-                            <tr><td style="padding-bottom: 5px;"><strong>NIT:</strong></td><td style="padding-bottom: 5px;">${escapeHtml(doc.cliente_nit) || ''}</td></tr>
-                            <tr><td style="padding-bottom: 5px;"><strong>Dirección:</strong></td><td style="padding-bottom: 5px;">${escapeHtml(doc.cliente_direccion) || ''}</td></tr>
-                            <tr><td style="padding-bottom: 5px;"><strong>Ciudad:</strong></td><td style="padding-bottom: 5px;">${escapeHtml(doc.cliente_ciudad) || ''}</td></tr>
-                            <tr><td style="padding-bottom: 5px;"><strong>Teléfono:</strong></td><td style="padding-bottom: 5px;">${escapeHtml(doc.cliente_telefono) || ''}</td></tr>
-                            <tr><td><strong>Correo:</strong></td><td>${escapeHtml(doc.cliente_email) || ''}</td></tr>
-                        </table>
-                    </div>
-                </div>
-                <div style="width: 48%; border: 1px solid #e9ecef; border-radius: 8px; overflow: hidden;">
-                    <div style="background-color: #f8f9fa; padding: 10px 15px; border-bottom: 1px solid #e9ecef;">
-                        <strong style="color: #2b6cb0; font-size: 12px; letter-spacing: 0.5px;">DETALLES DEL PAGO</strong>
-                    </div>
-                    <div style="padding: 10px; font-size: 14px; color: #495057;">
-                        <table style="width: 100%; border-collapse: collapse;">
-                            <tr><td style="padding-bottom: 5px; width: 45%;"><strong>Fecha Expedición:</strong></td><td style="padding-bottom: 5px;">${doc.fecha}</td></tr>
-                            <tr><td style="padding-bottom: 5px; white-space: nowrap;"><strong>Fecha Vencimiento:</strong></td><td style="padding-bottom: 5px;">${doc.fecha_vencimiento || doc.fecha}</td></tr>
-                            <tr><td style="padding-bottom: 5px; white-space: nowrap;"><strong>Moneda:</strong></td><td style="padding-bottom: 5px;">COP (Pesos Colombianos)</td></tr>
-                            <tr><td style="padding-bottom: 5px;"><strong>Forma de Pago:</strong></td><td style="padding-bottom: 5px;">${escapeHtml(doc.forma_pago || 'Contado')}</td></tr>
-                            <tr><td style="white-space: nowrap;"><strong>Medio de Pago:</strong></td><td>${escapeHtml(doc.medio_pago || 'Instrumento no definido')}</td></tr>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- TABLA DE PRODUCTOS -->
-            <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
-                <thead style="background-color: #2b6cb0; color: white;">
-                    <tr style="font-size: 12px;">
-                        <th style="text-align: left; padding: 6px 8px; font-weight: normal; letter-spacing: 0.5px;">DESCRIPCIÓN DEL PRODUCTO / SERVICIO</th>
-                        <th style="text-align: center; padding: 6px 8px; font-weight: normal; letter-spacing: 0.5px; width: 10%;">CANT.</th>
-                        <th style="text-align: right; padding: 6px 8px; font-weight: normal; letter-spacing: 0.5px; width: 18%;">PRECIO UNIT.</th>
-                        <th style="text-align: right; padding: 6px 8px; font-weight: normal; letter-spacing: 0.5px; width: 18%;">TOTAL</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rowsHtml}
-                </tbody>
-            </table>
-
-            <!-- FOOTER TOTALES -->
-            <div style="display: flex; justify-content: flex-end; margin-bottom: 12px;">
-                <div style="width: 40%;">
-                    <table style="width: 100%; font-size: 14px; color: #495057;">
-                        <tr>
-                            <td style="text-align: right; padding: 5px 10px; font-weight: bold;">Subtotal:</td>
-                            <td style="text-align: right; padding: 5px 10px; white-space: nowrap;">${formatMoney(doc.subtotal)}</td>
-                        </tr>
-                        <tr>
-                            <td style="text-align: right; padding: 5px 10px; font-weight: bold; white-space: nowrap;">Impuestos (IVA):</td>
-                            <td style="text-align: right; padding: 5px 10px; white-space: nowrap;">$ 0</td>
-                        </tr>
-                        <tr style="background-color: #f1f3f5;">
-                            <td style="text-align: right; padding: 10px; font-weight: bold; color: #1a365d; font-size: 17px; white-space: nowrap;">TOTAL A PAGAR:</td>
-                            <td style="text-align: right; padding: 10px; font-weight: bold; color: #1a365d; font-size: 17px; white-space: nowrap;">${formatMoney(doc.total)}</td>
-                        </tr>
-                    </table>
-                </div>
-            </div>
-            
-            <div style="background-color: #f8f9fa; border-left: 4px solid #2b6cb0; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; color: #495057;">
-                <strong>Valor en letras:</strong> ${numeroALetras(doc.total)}
-            </div>
-
-            <!-- TEXTO LEGAL FIJO -->
-            <p style="font-size: 11px; color: #6c757d; line-height: 1.4; text-align: justify; margin-bottom: 15px;">
-                Esta cuenta de cobro se asimila en todos sus efectos a una letra de cambio de conformidad con el Art. 774 del Código de Comercio. Autorizo que en caso de incumplimiento de esta obligación sea reportado a las centrales de riesgo, y se cobrarán intereses por mora a la tasa máxima legal permitida. Persona natural no responsable de IVA y no obligada a facturar electrónicamente, de conformidad con lo establecido en el artículo 437 y 616-2 del Estatuto Tributario.
-            </p>
-
-            <!-- FIRMA -->
-            <div style="display: flex; justify-content: space-between; margin-top: 12px; margin-bottom: 5px; padding: 0 20px;">
-                <div style="text-align: center; width: 40%;">
-                    <div style="border-bottom: 1px solid #ced4da; margin-bottom: 8px;"></div>
-                    <strong style="font-size: 11px; color: #212529;">ELABORADO POR</strong><br>
-                    <span style="font-size: 10px; color: #6c757d;">DIEGO IZQUIERDO - NIT 79981638-4</span>
-                </div>
-                <div style="text-align: center; width: 40%;">
-                    <div style="border-bottom: 1px solid #ced4da; margin-bottom: 8px;"></div>
-                    <strong style="font-size: 11px; color: #212529;">ACEPTADA, FIRMA Y/O SELLO Y FECHA</strong><br>
-                    <span style="font-size: 10px; color: #6c757d; text-transform: uppercase;">${escapeHtml(doc.cliente_razon_social) || ''}</span>
-                </div>
-            </div>
-        `;
-
-        const shareText = `Estimado(a) *${doc.cliente_razon_social || 'Cliente'}*, cordial saludo.\n\nQuedamos atentos a cualquier inquietud o a la confirmación de su pago.\n\n¡Muchas gracias por su preferencia!`;
+        const shareText = esContado
+            ? `Estimado(a) *${doc.cliente_razon_social || 'Cliente'}*, cordial saludo.\n\nAdjunto compartimos la Cuenta de Cobro No. ${numPadded} correspondiente a su compra.\n\nQuedamos atentos ante cualquier inquietud. ¡Muchas gracias por su compra!`
+            : `Estimado(a) *${doc.cliente_razon_social || 'Cliente'}*, cordial saludo.\n\nAdjunto compartimos la Cuenta de Cobro No. ${numPadded} por valor de ${formatMoney(doc.total)}.\n\nQuedamos atentos a cualquier inquietud o a la confirmación de su pago.`;
         const phone = doc.cliente_telefono ? String(doc.cliente_telefono).replace(/\D/g, '') : '';
 
         this._renderPreviewShell(htmlContent, {
             mode,
             printClass: 'cuenta-cobro',
-            fileName: `CuentaCobro_${numDisplay}.png`,
-            title: 'Cuenta de Cobro',
+            fileName: `CuentaCobro_${numPadded}.png`,
+            title: `Cuenta de Cobro No. ${numPadded}`,
             phone,
             shareText
         });

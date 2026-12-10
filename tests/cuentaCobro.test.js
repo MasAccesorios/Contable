@@ -1,9 +1,11 @@
 import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 
 import { CuentaCobroData } from '../js/modules/ingresos/cuentaCobro.data.js';
 import { CuentaCobroTemplates } from '../js/modules/ingresos/cuentaCobro.templates.js';
 import { escapeHtml } from '../js/shared/formatters.js';
+import { numeroALetras } from '../js/shared/numeroALetras.js';
 
 describe('Módulo Cuentas de Cobro - TDD Test Suite', () => {
 
@@ -809,6 +811,55 @@ describe('Módulo Cuentas de Cobro - TDD Test Suite', () => {
             assert.strictEqual(doc.estado, 'cobrada');
             assert.strictEqual(doc.saldo, 0);
             CuentaCobroData.setSupabase(null);
+        });
+    });
+
+    // =========================================================================
+    // 6. Rediseño Cuenta de Cobro Empresarial, PDF y numeroALetras
+    // =========================================================================
+    describe('Rediseño Cuenta de Cobro Corporativa y numeroALetras', () => {
+        it('numeroALetras debe formatear millones con tilde y usar "de" solo cuando no hay resto', () => {
+            assert.strictEqual(numeroALetras(0), 'Cero Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(200000), 'Doscientos mil Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(1000000), 'Un millón de Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(1500000), 'Un millón quinientos mil Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(2000000), 'Dos millones de Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(2350000), 'Dos millones trescientos cincuenta mil Pesos M/CTE.');
+            assert.strictEqual(numeroALetras(null), 'Cero Pesos M/CTE.');
+        });
+
+        it('PrintManager.buildCuentaCobroHtml debe usar formato corporativo, datos reales del emisor y constancia tributaria válida', () => {
+            const pmSource = fs.readFileSync(new URL('../js/shared/printManager.js', import.meta.url), 'utf8');
+
+            // Datos del emisor y logo discreto
+            assert.match(pmSource, /LogoMas\.png\?v=2/);
+            assert.match(pmSource, /DIEGO IZQUIERDO/);
+            assert.match(pmSource, /79981638-4/);
+            assert.match(pmSource, /Cra\. 111A No\. 148-50 4-1404/);
+            assert.match(pmSource, /Bogotá D\.C\./);
+            assert.match(pmSource, /mauricioizquierdo@gmail\.com/);
+
+            // Textos legales serios y sin cláusulas erróneas de factura cambiaria/centrales de riesgo
+            assert.match(pmSource, /Documento Soporte en Adquisiciones/);
+            assert.match(pmSource, /artículos 437 y 616-2 del Estatuto Tributario/);
+            assert.doesNotMatch(pmSource, /Art\. 774 del Código de Comercio/);
+            assert.doesNotMatch(pmSource, /centrales de riesgo/);
+            assert.doesNotMatch(pmSource, /Documento equivalente \/ Cuenta original/);
+
+            // Botón Descargar PDF en barra de vista previa
+            assert.match(pmSource, /btn-descargar-pdf-preview/);
+            assert.match(pmSource, /Descargar PDF/);
+            assert.match(pmSource, /_buildElementPdfBlob\(/);
+        });
+
+        it('cuentaCobro.js debe usar Mercado Pago por defecto y ofrecer sugerencias de medios de pago', () => {
+            const ccSource = fs.readFileSync(new URL('../js/modules/ingresos/cuentaCobro.js', import.meta.url), 'utf8');
+
+            assert.match(ccSource, /medio_pago:\s*'Mercado Pago'/);
+            assert.match(ccSource, /datalist id="cc-medios-pago-list"/);
+            assert.match(ccSource, /option value="Mercado Pago"/);
+            assert.match(ccSource, /option value="Transferencia bancaria"/);
+            assert.doesNotMatch(ccSource, /Instrumento no definido/);
         });
     });
 });

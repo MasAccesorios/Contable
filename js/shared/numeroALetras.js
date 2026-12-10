@@ -1,5 +1,6 @@
 export function numeroALetras(valor) {
-    if (valor === 0) return "Cero Pesos M/CTE.";
+    const entero = Math.floor(Math.abs(Number(valor) || 0));
+    if (entero === 0) return "Cero Pesos M/CTE.";
     
     function Unidades(num){
         switch(num) {
@@ -73,11 +74,10 @@ export function numeroALetras(valor) {
     
     function Seccion(num, divisor, strSingular, strPlural) {
         let cientos = Math.floor(num / divisor);
-        let resto = num - (cientos * divisor);
         let letras = "";
         if (cientos > 0) {
             if (cientos > 1) {
-                letras = Centenas(cientos) + " " + strPlural;
+                letras = Centenas(cientos).trim() + " " + strPlural;
             } else {
                 letras = strSingular;
             }
@@ -90,21 +90,26 @@ export function numeroALetras(valor) {
         let cientos = Math.floor(num / divisor);
         let resto = num - (cientos * divisor);
         let strMiles = Seccion(num, divisor, "MIL", "MIL");
-        let strCentenas = Centenas(resto);
-        if (strMiles == "") return strCentenas;
-        return strMiles + " " + strCentenas;
+        let strCentenas = Centenas(resto).trim();
+        if (strMiles === "") return strCentenas;
+        return (strMiles + " " + strCentenas).trim();
     }
     
     function Millones(num) {
         let divisor = 1000000;
         let cientos = Math.floor(num / divisor);
         let resto = num - (cientos * divisor);
-        let strMillones = Seccion(num, divisor, "UN MILLON DE", "MILLONES DE");
+        let strMillones = Seccion(
+            num,
+            divisor,
+            resto === 0 ? "UN MILLÓN DE" : "UN MILLÓN",
+            resto === 0 ? "MILLONES DE" : "MILLONES"
+        );
         let strMiles = Miles(resto);
-        if(strMillones == "") return strMiles;
-        return strMillones + " " + strMiles;
+        if (strMillones === "") return strMiles;
+        return (strMillones + " " + strMiles).trim();
     }
     
-    const texto = Millones(Math.floor(valor)).trim();
+    const texto = Millones(entero).replace(/\s+/g, ' ').trim();
     return texto.charAt(0).toUpperCase() + texto.slice(1).toLowerCase() + " Pesos M/CTE.";
 }
