@@ -1,5 +1,7 @@
 import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { copyImageToClipboard } from '../js/shared/clipboardUtils.js';
 
 describe('PrintManager Responsive Preview - iPhone Fit to Screen Suite', () => {
     const BASE_WIDTH = 816;
@@ -82,5 +84,102 @@ describe('PrintManager Responsive Preview - iPhone Fit to Screen Suite', () => {
         assert.strictEqual(result.scaleWrapperWidth, 816);
         assert.strictEqual(result.margin, '0 auto');
         assert.strictEqual(result.justifyContent, 'center');
+    });
+});
+
+describe('PrintManager - Copiar Imagen al Portapapeles (Cuenta de Cobro, Cotización y Factura)', () => {
+    it('debe retornar missing-image cuando no se entrega archivo', async () => {
+        const res = await copyImageToClipboard(null);
+        assert.deepEqual(res, { ok: false, reason: 'missing-image' });
+    });
+
+    it('debe retornar unsupported cuando el navegador no expone ClipboardItem o clipboard.write', async () => {
+        const fakeBlob = new Blob(['png-bytes'], { type: 'image/png' });
+        const resNoClipboard = await copyImageToClipboard(fakeBlob, { clipboard: undefined, ClipboardItemCtor: undefined });
+        assert.deepEqual(resNoClipboard, { ok: false, reason: 'unsupported' });
+
+        const resNoCtor = await copyImageToClipboard(fakeBlob, {
+            clipboard: { write: async () => {} },
+            ClipboardItemCtor: undefined
+        });
+        assert.deepEqual(resNoCtor, { ok: false, reason: 'unsupported' });
+    });
+
+    it('debe escribir un ClipboardItem con image/png y retornar ok: true en caso exitoso', async () => {
+        const fakeBlob = new Blob(['png-bytes'], { type: 'image/png' });
+        let writtenItems = null;
+
+        class FakeClipboardItem {
+            constructor(data) {
+                this.data = data;
+            }
+        }
+
+        const res = await copyImageToClipboard(fakeBlob, {
+            clipboard: {
+                write: async (items) => {
+                    writtenItems = items;
+                }
+            },
+            ClipboardItemCtor: FakeClipboardItem
+        });
+
+        assert.deepEqual(res, { ok: true, reason: null });
+        assert.equal(writtenItems.length, 1);
+        assert.ok(writtenItems[0] instanceof FakeClipboardItem);
+        assert.strictEqual(writtenItems[0].data['image/png'], fakeBlob);
+    });
+
+    it('debe usar image/png por defecto si el Blob no tiene type definido', async () => {
+        const untypedBlob = new Blob(['raw-bytes']);
+        let capturedMime = null;
+
+        class FakeClipboardItem {
+            constructor(data) {
+                capturedMime = Object.keys(data)[0];
+            }
+        }
+
+        const res = await copyImageToClipboard(untypedBlob, {
+            clipboard: { write: async () => {} },
+            ClipboardItemCtor: FakeClipboardItem
+        });
+
+        assert.equal(res.ok, true);
+        assert.equal(capturedMime, 'image/png');
+    });
+
+    it('debe capturar errores de permisos o escritura sin fallos silenciosos', async () => {
+        const fakeBlob = new Blob(['png-bytes'], { type: 'image/png' });
+        const permError = new Error('NotAllowedError');
+
+        class FakeClipboardItem {
+            constructor(data) {
+                this.data = data;
+            }
+        }
+
+        const res = await copyImageToClipboard(fakeBlob, {
+            clipboard: {
+                write: async () => {
+                    throw permError;
+                }
+            },
+            ClipboardItemCtor: FakeClipboardItem
+        });
+
+        assert.equal(res.ok, false);
+        assert.equal(res.reason, 'write-failed');
+        assert.strictEqual(res.error, permError);
+    });
+
+    it('PrintManager._renderPreviewShell debe incluir el botón Copiar imagen y limpiar su timer al cerrar', () => {
+        const source = fs.readFileSync(new URL('../js/shared/printManager.js', import.meta.url), 'utf8');
+        assert.match(source, /btn-copiar-imagen-preview/);
+        assert.match(source, /Copiar imagen/);
+        assert.match(source, /copyImageToClipboard\(cachedShareFile\)/);
+        assert.match(source, /clearTimeout\(copyFeedbackTimer\)/);
+        assert.match(source, /printCuentaCobro\([\s\S]*this\._renderPreviewShell\(/);
+        assert.match(source, /printDocument\([\s\S]*this\._renderPreviewShell\(/);
     });
 });

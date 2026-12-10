@@ -4,6 +4,7 @@ import { numeroALetras } from './numeroALetras.js';
 import { CoreActions } from './crud.js';
 import { escapeHtml } from './formatters.js';
 import { buildEstadoCuentaWhatsAppText, normalizeWhatsAppPhone } from './cobranzaUtils.js';
+import { copyImageToClipboard } from './clipboardUtils.js';
 /**
  * GESTOR DE IMPRESIÓN DINÁMICA (MEDIA HOJA / HOJA COMPLETA)
  * Genera un contenedor temporal formateado para imprimir un documento.
@@ -133,6 +134,7 @@ export const PrintManager = {
                 <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
                     ${sizeSelectorHtml}
                     <button class="btn btn-success btn-whatsapp-preview" title="Enviar reporte por WhatsApp"><i class="bi bi-whatsapp me-1"></i>WhatsApp</button>
+                    <button class="btn btn-outline-primary btn-copiar-imagen-preview" title="Copiar imagen del documento al portapapeles"><i class="bi bi-clipboard me-1"></i>Copiar imagen</button>
                     <button class="btn btn-primary btn-compartir-preview" title="Compartir o descargar imagen"><i class="bi bi-share me-1"></i>Compartir / Descargar</button>
                     <button class="btn btn-light border btn-imprimir-preview" title="Imprimir documento"><i class="bi bi-printer me-1"></i>Imprimir</button>
                     <button class="btn btn-danger btn-cerrar-preview" title="Cerrar vista"><i class="bi bi-x-circle me-1"></i>Cerrar</button>
@@ -179,6 +181,8 @@ export const PrintManager = {
                     applyPaperDimensions();
                     if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
                     cachedShareFile = null;
+                    resetCopyButton();
+                    if (btnCopiarImagen) btnCopiarImagen.disabled = true;
                     btnCompartir.disabled = true;
                     btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
                     precacheShareImage();
@@ -229,9 +233,25 @@ export const PrintManager = {
             
             const btnCompartir = closeHeader.querySelector('.btn-compartir-preview');
             const originalCompartirHtml = btnCompartir.innerHTML;
+            const btnCopiarImagen = closeHeader.querySelector('.btn-copiar-imagen-preview');
+            const originalCopiarHtml = btnCopiarImagen ? btnCopiarImagen.innerHTML : '';
+            let copyFeedbackTimer = null;
+            let isCopyingImage = false;
+
+            const resetCopyButton = () => {
+                if (copyFeedbackTimer) {
+                    clearTimeout(copyFeedbackTimer);
+                    copyFeedbackTimer = null;
+                }
+                if (!btnCopiarImagen) return;
+                btnCopiarImagen.classList.remove('btn-success');
+                btnCopiarImagen.classList.add('btn-outline-primary');
+                btnCopiarImagen.innerHTML = originalCopiarHtml;
+            };
             
             btnCompartir.disabled = true;
             btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+            if (btnCopiarImagen) btnCopiarImagen.disabled = true;
             
             const precacheShareImage = async () => {
                 const currentVersion = ++precacheVersion;
@@ -285,11 +305,19 @@ export const PrintManager = {
                     
                     btnCompartir.innerHTML = originalCompartirHtml;
                     btnCompartir.disabled = false;
+                    if (btnCopiarImagen) {
+                        resetCopyButton();
+                        btnCopiarImagen.disabled = false;
+                    }
                     
                 } catch (err) {
                     if (currentVersion !== precacheVersion) return;
                     console.error('Error precargando imagen de compartir:', err);
                     btnCompartir.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Error al preparar';
+                    if (btnCopiarImagen) {
+                        resetCopyButton();
+                        btnCopiarImagen.disabled = true;
+                    }
                     if (window.CoreActions) {
                         window.CoreActions.showWarningModal('No se pudo generar la imagen para compartir. Por favor verifica tu conexión a internet o intenta de nuevo.');
                     } else {
@@ -346,14 +374,11 @@ export const PrintManager = {
 
                 // En PC: copiar la imagen física al portapapeles; si falla, descargarla para adjuntar
                 let copiadaAlPortapapeles = false;
-                if (cachedShareFile && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
-                    try {
-                        await navigator.clipboard.write([
-                            new ClipboardItem({ 'image/png': cachedShareFile })
-                        ]);
-                        copiadaAlPortapapeles = true;
-                    } catch (e) {
-                        console.log('Clipboard image write no soportado o denegado', e);
+                if (cachedShareFile) {
+                    const copyRes = await copyImageToClipboard(cachedShareFile);
+                    copiadaAlPortapapeles = copyRes.ok;
+                    if (!copyRes.ok && copyRes.error) {
+                        console.log('Clipboard image write no soportado o denegado', copyRes.error);
                     }
                 }
 
@@ -379,6 +404,52 @@ export const PrintManager = {
                 window.open(waUrl, '_blank', 'noopener,noreferrer');
             });
             
+            btnCopiarImagen?.addEventListener('click', async () => {
+                if (isCopyingImage) return;
+                isCopyingImage = true;
+                btnCopiarImagen.disabled = true;
+
+                try {
+                    if (!cachedShareFile) {
+                        await precacheShareImage();
+                    }
+                    if (!cachedShareFile) return;
+
+                    const copyRes = await copyImageToClipboard(cachedShareFile);
+                    if (copyRes.ok) {
+                        if (copyFeedbackTimer) clearTimeout(copyFeedbackTimer);
+                        btnCopiarImagen.classList.remove('btn-outline-primary');
+                        btnCopiarImagen.classList.add('btn-success');
+                        btnCopiarImagen.innerHTML = '<i class="bi bi-check2 me-1"></i>¡Copiado!';
+                        if (typeof CoreActions?.showToast === 'function') {
+                            CoreActions.showToast('Imagen del documento copiada. Pégala con Ctrl+V.');
+                        }
+                        copyFeedbackTimer = setTimeout(() => {
+                            resetCopyButton();
+                        }, 2200);
+                    } else {
+                        const msg = copyRes.reason === 'unsupported'
+                            ? 'Tu navegador no permite copiar imágenes directamente al portapapeles. Usa "Compartir / Descargar".'
+                            : 'No se pudo copiar la imagen al portapapeles. Verifica los permisos del navegador o usa "Compartir / Descargar".';
+                        if (copyRes.error) {
+                            console.error('Error al copiar imagen al portapapeles:', copyRes.error);
+                        }
+                        if (window.CoreActions?.showWarningModal) {
+                            window.CoreActions.showWarningModal(msg);
+                        } else if (typeof CoreActions?.showWarningModal === 'function') {
+                            CoreActions.showWarningModal(msg);
+                        } else {
+                            alert(msg);
+                        }
+                    }
+                } finally {
+                    isCopyingImage = false;
+                    if (btnCopiarImagen) {
+                        btnCopiarImagen.disabled = !cachedShareFile;
+                    }
+                }
+            });
+
             btnCompartir.addEventListener('click', async () => {
                 if (!cachedShareFile) return;
                 
@@ -501,6 +572,10 @@ export const PrintManager = {
             }
 
             cleanupPreview = () => {
+                if (copyFeedbackTimer) {
+                    clearTimeout(copyFeedbackTimer);
+                    copyFeedbackTimer = null;
+                }
                 window.removeEventListener('resize', handleResize);
                 if (ro) ro.disconnect();
             };
