@@ -5,6 +5,13 @@ import { CoreActions } from './crud.js';
 import { escapeHtml } from './formatters.js';
 import { buildEstadoCuentaWhatsAppText, normalizeWhatsAppPhone } from './cobranzaUtils.js';
 import { copyImageToClipboard } from './clipboardUtils.js';
+import {
+    PAPER_WIDTH_PX,
+    estimateDocumentPageSize,
+    getPaperMetrics,
+    shouldAutoUpgradeToCartaCompleta,
+    getCaptureHeightPx
+} from './printLayoutUtils.js';
 /**
  * GESTOR DE IMPRESIÓN DINÁMICA (MEDIA HOJA / HOJA COMPLETA)
  * Genera un contenedor temporal formateado para imprimir un documento.
@@ -127,7 +134,7 @@ export const PrintManager = {
             closeHeader.style.boxShadow = '0 2px 4px rgba(0,0,0,0.1)';
             const sizeSelectorHtml = showPageSizeSelector ? `
                     <div class="btn-group btn-group-sm align-self-center me-2" role="group" aria-label="Tamaño de impresión">
-                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta (mitad superior de hoja Carta)">Media Carta</button>
+                        <button type="button" class="btn ${activePageSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta" title="Media Carta (215.9 × 139.7 mm)">Media Carta</button>
                         <button type="button" class="btn ${activePageSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa" title="Carta Completa Vertical (215.9 × 279.4 mm)">Carta Completa</button>
                     </div>` : '';
             closeHeader.innerHTML = `
@@ -147,38 +154,56 @@ export const PrintManager = {
             let applyResponsiveScale = null;
             let cleanupPreview = null;
             let precacheVersion = 0;
+            let userSelectedPageSize = false;
+
+            const btnMedia = showPageSizeSelector ? closeHeader.querySelector('.btn-size-media-carta') : null;
+            const btnCarta = showPageSizeSelector ? closeHeader.querySelector('.btn-size-carta-completa') : null;
 
             const applyPaperDimensions = () => {
                 if (!paperContent) return;
-                paperContent.style.width = '816px';
-                if (showPageSizeSelector) {
-                    if (activePageSize === 'media-carta') {
-                        paperContent.style.minHeight = 'auto';
-                        paperContent.style.padding = '24px 32px';
-                    } else {
-                        paperContent.style.minHeight = '1056px';
-                        paperContent.style.padding = '36px 40px';
-                    }
-                } else if (printClass === 'hoja-dinamica') {
-                    paperContent.style.minHeight = '528px';
-                    paperContent.style.padding = '40px';
-                } else {
-                    paperContent.style.minHeight = '1056px';
-                    paperContent.style.padding = '40px';
+                const metrics = getPaperMetrics({ showPageSizeSelector, activePageSize, printClass });
+                paperContent.style.width = `${metrics.width}px`;
+                paperContent.style.minHeight = `${metrics.minHeight}px`;
+                paperContent.style.padding = metrics.padding;
+                if (metrics.useFlexSheet) {
+                    paperContent.style.display = 'flex';
+                    paperContent.style.flexDirection = 'column';
                 }
             };
 
-            if (showPageSizeSelector) {
-                const btnMedia = closeHeader.querySelector('.btn-size-media-carta');
-                const btnCarta = closeHeader.querySelector('.btn-size-carta-completa');
-                const updateSizeUI = (newSize) => {
-                    if (activePageSize === newSize) return;
-                    activePageSize = newSize;
-                    container.classList.remove('hoja-media-carta', 'hoja-carta-completa');
-                    container.classList.add(newSize === 'media-carta' ? 'hoja-media-carta' : 'hoja-carta-completa');
+            const syncPageSizeUI = (newSize) => {
+                activePageSize = newSize;
+                container.classList.remove('hoja-media-carta', 'hoja-carta-completa');
+                container.classList.add(newSize === 'media-carta' ? 'hoja-media-carta' : 'hoja-carta-completa');
+                if (btnMedia) {
                     btnMedia.className = `btn ${newSize === 'media-carta' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-media-carta`;
+                }
+                if (btnCarta) {
                     btnCarta.className = `btn ${newSize === 'carta-completa' ? 'btn-dark' : 'btn-outline-secondary'} btn-size-carta-completa`;
-                    applyPaperDimensions();
+                }
+                applyPaperDimensions();
+            };
+
+            const autoUpgradeIfOverflow = () => {
+                if (!showPageSizeSelector || !paperContent) return false;
+                if (userSelectedPageSize || activePageSize !== 'media-carta') return false;
+                const measuredHeight = Math.ceil(paperContent.scrollHeight || paperContent.offsetHeight || 0);
+                if (shouldAutoUpgradeToCartaCompleta({
+                    activePageSize,
+                    userSelectedPageSize,
+                    measuredHeightPx: measuredHeight
+                })) {
+                    syncPageSizeUI('carta-completa');
+                    return true;
+                }
+                return false;
+            };
+
+            if (showPageSizeSelector) {
+                const updateSizeUI = (newSize) => {
+                    userSelectedPageSize = true;
+                    if (activePageSize === newSize) return;
+                    syncPageSizeUI(newSize);
                     if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
                     cachedShareFile = null;
                     resetCopyButton();
@@ -276,7 +301,15 @@ export const PrintManager = {
                     paperContent.style.transform = 'none';
                     paperContent.style.transformOrigin = 'top center';
 
-                    const captureHeight = Math.ceil(paperContent.scrollHeight || paperContent.offsetHeight || 528);
+                    // Si tras cargar imágenes/fuentes el contenido supera Media Carta (528px), escalar a Carta Completa
+                    autoUpgradeIfOverflow();
+
+                    const paperMetrics = getPaperMetrics({ showPageSizeSelector, activePageSize, printClass });
+                    const captureHeight = getCaptureHeightPx({
+                        minHeight: paperMetrics.minHeight,
+                        scrollHeight: paperContent.scrollHeight,
+                        offsetHeight: paperContent.offsetHeight
+                    });
 
                     let canvas;
                     try {
@@ -284,9 +317,9 @@ export const PrintManager = {
                             scale: 2,
                             useCORS: true,
                             backgroundColor: '#ffffff',
-                            width: 816,
+                            width: PAPER_WIDTH_PX,
                             height: captureHeight,
-                            windowWidth: 856,
+                            windowWidth: PAPER_WIDTH_PX + 40,
                             windowHeight: captureHeight + 40
                         });
                     } finally {
@@ -509,7 +542,9 @@ export const PrintManager = {
             viewportWrapper.appendChild(scaleWrapper);
             container.appendChild(viewportWrapper);
 
-            const BASE_WIDTH = 816;
+            autoUpgradeIfOverflow();
+
+            const BASE_WIDTH = PAPER_WIDTH_PX;
             let isZoomed100 = false;
 
             applyResponsiveScale = () => {
@@ -737,10 +772,9 @@ export const PrintManager = {
         const oldContainer = document.querySelector('.print-document-template, #print-view-container');
         if (oldContainer) oldContainer.remove();
 
-        // 2. Detectar tamaño óptimo de hoja (Media Carta horizontal <= 8 ítems y notas cortas)
+        // 2. Detectar tamaño óptimo de hoja (Media Carta o Carta Completa según ítems y texto)
         const detalles = Array.isArray(doc.detalles) ? doc.detalles : [];
-        const notasLen = (doc.notas || '').length;
-        const defaultPageSize = (detalles.length <= 8 && notasLen <= 180) ? 'media-carta' : 'carta-completa';
+        const defaultPageSize = estimateDocumentPageSize(doc, productos);
         const printClass = defaultPageSize === 'media-carta' ? 'hoja-media-carta' : 'hoja-carta-completa';
 
         // 3. Resolutores de Datos y Estilo por Tipo de Documento
@@ -785,99 +819,104 @@ export const PrintManager = {
             `;
         }).join('');
 
-        // 5. Construir HTML (Logo a la derecha para visibilidad con gancho de archivo)
+        // 5. Construir HTML (Logo a la derecha para visibilidad con gancho de archivo;
+        //    layout de hoja física completa con pie anclado abajo para Media Carta / Carta Completa)
         const htmlContent = `
-            <!-- HEADER IMPRESIÓN -->
-            <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid ${accentColor}; padding-bottom: 7px; margin-bottom: 9px;">
-                <div style="width: 60%;">
-                    <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; color: ${accentColor}; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; margin-bottom: 5px;">
-                        ${escapeHtml(tipoDoc)} No. ${escapeHtml(String(numDisplay))}
-                    </div>
-                    <div style="font-size: 11px; color: #334155; line-height: 1.4;">
-                        <div><strong style="color: #0f172a;">Expedición:</strong> ${escapeHtml(doc.fecha || '')}</div>
-                        <div><strong style="color: #0f172a;">${labelVencimiento}:</strong> ${escapeHtml(doc.vencimiento || doc.fecha || '')}</div>
-                    </div>
-                </div>
-                <div style="text-align: right; width: 38%;">
-                    <img src="LogoMas.png?v=2" style="max-height: 48px; display: block; margin-left: auto; margin-bottom: 3px;" alt="Logo" onerror="this.style.display='none'">
-                    <p style="margin: 0; font-size: 11px; color: #334155; font-weight: 600;">Tel: 3158512091</p>
-                </div>
-            </div>
-
-            <!-- INFO CLIENTE -->
-            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 5px; margin-bottom: 9px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
-                <div style="min-width: 50%;">
-                    <div style="font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; color: #475569; font-weight: 700; margin-bottom: 1px;">Cliente</div>
-                    <div style="font-weight: 700; font-size: 13px; color: #0f172a; line-height: 1.2;">${escapeHtml(cliente.nombre) || 'Sin cliente'}</div>
-                </div>
-                <div style="display: flex; gap: 16px; font-size: 11px; color: #1e293b;">
-                    <div><strong style="color: #475569;">CC/NIT:</strong> ${escapeHtml(cliente.identificacion) || 'N/A'}</div>
-                    <div><strong style="color: #475569;">Tel:</strong> ${escapeHtml(cliente.telefono) || 'N/A'}</div>
-                </div>
-            </div>
-
-            <!-- TABLA DE PRODUCTOS -->
-            <table style="width: 100% !important; border-collapse: collapse; margin-bottom: 9px; table-layout: fixed !important; display: table !important; box-sizing: border-box;">
-                <colgroup>
-                    <col style="width: 11%;">
-                    <col style="width: 41%;">
-                    <col style="width: 15%;">
-                    <col style="width: 8%;">
-                    <col style="width: 8%;">
-                    <col style="width: 17%;">
-                </colgroup>
-                <thead style="display: table-header-group !important;">
-                    <tr style="background-color: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 2px solid ${accentColor}; color: #0f172a; font-size: 10.5px; font-weight: 700;">
-                        <th style="text-align: left; padding: 5px 6px;">Ref.</th>
-                        <th style="text-align: left; padding: 5px 6px;">Ítem / Descripción</th>
-                        <th style="text-align: right; padding: 5px 6px;">Precio</th>
-                        <th style="text-align: center; padding: 5px 6px;">Cant.</th>
-                        <th style="text-align: right; padding: 5px 6px;">Dto.</th>
-                        <th style="text-align: right; padding: 5px 6px;">Total</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rowsHtml}
-                </tbody>
-            </table>
-
-            <!-- FOOTER TOTALES -->
-            <div style="page-break-inside: avoid;">
-                <div style="display: flex; justify-content: space-between; align-items: stretch; margin-top: 6px; gap: 12px;">
-                    <div style="width: 56%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 12px; box-sizing: border-box;">
-                        <div style="color: #334155; font-size: 10px; font-weight: 700; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.4px;">Observaciones</div>
-                        <p style="font-size: 10.5px; color: #334155; margin: 0; line-height: 1.35; white-space: pre-line;">${escapeHtml(doc.notas) || 'Ninguna.'}</p>
-                    </div>
-                    <div style="width: 42%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 12px; box-sizing: border-box;">
-                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #334155;">
-                            <span>Subtotal</span><span style="white-space: nowrap;">${formatMoney(subtotalBruto)}</span>
+            <div class="doc-sheet-layout" style="display: flex; flex-direction: column; flex: 1 0 auto;">
+                <div class="doc-sheet-body" style="flex: 1 0 auto;">
+                    <!-- HEADER IMPRESIÓN -->
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid ${accentColor}; padding-bottom: 7px; margin-bottom: 9px;">
+                        <div style="width: 60%;">
+                            <div style="display: inline-block; background-color: ${badgeBg}; border: 1px solid ${badgeBorder}; color: ${accentColor}; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; margin-bottom: 5px;">
+                                ${escapeHtml(tipoDoc)} No. ${escapeHtml(String(numDisplay))}
+                            </div>
+                            <div style="font-size: 11px; color: #334155; line-height: 1.4;">
+                                <div><strong style="color: #0f172a;">Expedición:</strong> ${escapeHtml(doc.fecha || '')}</div>
+                                <div><strong style="color: #0f172a;">${labelVencimiento}:</strong> ${escapeHtml(doc.vencimiento || doc.fecha || '')}</div>
+                            </div>
                         </div>
-                        ${totalDescuento > 0 ? `
-                        <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #dc2626;">
-                            <span>Descuento</span><span style="white-space: nowrap;">- ${formatMoney(totalDescuento)}</span>
-                        </div>` : ''}
-                        <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-top: 4px; padding-top: 4px; border-top: 1.5px solid #cbd5e1; color: #0f172a;">
-                            <strong>Total</strong><strong style="color: ${accentColor}; white-space: nowrap;">${formatMoney(doc.total)}</strong>
-                        </div>
-                        <div style="text-align: right; font-size: 10px; color: #475569; margin-top: 3px;">
-                            Cantidad de productos: <strong>${totalUnidades}</strong>
+                        <div style="text-align: right; width: 38%;">
+                            <img src="LogoMas.png?v=2" style="max-height: 48px; display: block; margin-left: auto; margin-bottom: 3px;" alt="Logo" onerror="this.style.display='none'">
+                            <p style="margin: 0; font-size: 11px; color: #334155; font-weight: 600;">Tel: 3158512091</p>
                         </div>
                     </div>
+
+                    <!-- INFO CLIENTE -->
+                    <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 6px 12px; border-radius: 5px; margin-bottom: 9px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                        <div style="min-width: 50%;">
+                            <div style="font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.4px; color: #475569; font-weight: 700; margin-bottom: 1px;">Cliente</div>
+                            <div style="font-weight: 700; font-size: 13px; color: #0f172a; line-height: 1.2;">${escapeHtml(cliente.nombre) || 'Sin cliente'}</div>
+                        </div>
+                        <div style="display: flex; gap: 16px; font-size: 11px; color: #1e293b;">
+                            <div><strong style="color: #475569;">CC/NIT:</strong> ${escapeHtml(cliente.identificacion) || 'N/A'}</div>
+                            <div><strong style="color: #475569;">Tel:</strong> ${escapeHtml(cliente.telefono) || 'N/A'}</div>
+                        </div>
+                    </div>
+
+                    <!-- TABLA DE PRODUCTOS -->
+                    <table style="width: 100% !important; border-collapse: collapse; margin-bottom: 9px; table-layout: fixed !important; display: table !important; box-sizing: border-box;">
+                        <colgroup>
+                            <col style="width: 11%;">
+                            <col style="width: 41%;">
+                            <col style="width: 15%;">
+                            <col style="width: 8%;">
+                            <col style="width: 8%;">
+                            <col style="width: 17%;">
+                        </colgroup>
+                        <thead style="display: table-header-group !important;">
+                            <tr style="background-color: #f1f5f9; border-top: 1px solid #cbd5e1; border-bottom: 2px solid ${accentColor}; color: #0f172a; font-size: 10.5px; font-weight: 700;">
+                                <th style="text-align: left; padding: 5px 6px;">Ref.</th>
+                                <th style="text-align: left; padding: 5px 6px;">Ítem / Descripción</th>
+                                <th style="text-align: right; padding: 5px 6px;">Precio</th>
+                                <th style="text-align: center; padding: 5px 6px;">Cant.</th>
+                                <th style="text-align: right; padding: 5px 6px;">Dto.</th>
+                                <th style="text-align: right; padding: 5px 6px;">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rowsHtml}
+                        </tbody>
+                    </table>
                 </div>
-                ${isCotizacion ? `
-                <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 9.5px; color: #475569; page-break-inside: avoid;">
-                    Esta cotización está sujeta a disponibilidad de inventario. Precios expresados en pesos colombianos (COP).
-                </div>` : `
-                <div style="display: flex; justify-content: space-between; gap: 40px; margin-top: 14px; margin-bottom: 2px; padding: 0 24px; page-break-inside: avoid;">
-                    <div style="flex: 1; text-align: center;">
-                        <div style="border-bottom: 1px solid #334155; height: 18px;"></div>
-                        <p style="font-size: 10px; color: #334155; margin: 4px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">ELABORADO POR</p>
+
+                <!-- FOOTER TOTALES (ANCLADO AL PIE DE LA HOJA FÍSICA) -->
+                <div class="doc-sheet-footer" style="margin-top: auto; padding-top: 12px; page-break-inside: avoid;">
+                    <div style="display: flex; justify-content: space-between; align-items: stretch; gap: 12px;">
+                        <div style="width: 56%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 12px; box-sizing: border-box;">
+                            <div style="color: #334155; font-size: 10px; font-weight: 700; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.4px;">Observaciones</div>
+                            <p style="font-size: 10.5px; color: #334155; margin: 0; line-height: 1.35; white-space: pre-line;">${escapeHtml(doc.notas) || 'Ninguna.'}</p>
+                        </div>
+                        <div style="width: 42%; background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 5px; padding: 7px 12px; box-sizing: border-box;">
+                            <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #334155;">
+                                <span>Subtotal</span><span style="white-space: nowrap;">${formatMoney(subtotalBruto)}</span>
+                            </div>
+                            ${totalDescuento > 0 ? `
+                            <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #dc2626;">
+                                <span>Descuento</span><span style="white-space: nowrap;">- ${formatMoney(totalDescuento)}</span>
+                            </div>` : ''}
+                            <div style="display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-top: 4px; padding-top: 4px; border-top: 1.5px solid #cbd5e1; color: #0f172a;">
+                                <strong>Total</strong><strong style="color: ${accentColor}; white-space: nowrap;">${formatMoney(doc.total)}</strong>
+                            </div>
+                            <div style="text-align: right; font-size: 10px; color: #475569; margin-top: 3px;">
+                                Cantidad de productos: <strong>${totalUnidades}</strong>
+                            </div>
+                        </div>
                     </div>
-                    <div style="flex: 1; text-align: center;">
-                        <div style="border-bottom: 1px solid #334155; height: 18px;"></div>
-                        <p style="font-size: 10px; color: #334155; margin: 4px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">RECIBIDO / CLIENTE</p>
-                    </div>
-                </div>`}
+                    ${isCotizacion ? `
+                    <div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed #cbd5e1; text-align: center; font-size: 9.5px; color: #475569; page-break-inside: avoid;">
+                        Esta cotización está sujeta a disponibilidad de inventario. Precios expresados en pesos colombianos (COP).
+                    </div>` : `
+                    <div style="display: flex; justify-content: space-between; gap: 40px; margin-top: 14px; margin-bottom: 2px; padding: 0 24px; page-break-inside: avoid;">
+                        <div style="flex: 1; text-align: center;">
+                            <div style="border-bottom: 1px solid #334155; height: 18px;"></div>
+                            <p style="font-size: 10px; color: #334155; margin: 4px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">ELABORADO POR</p>
+                        </div>
+                        <div style="flex: 1; text-align: center;">
+                            <div style="border-bottom: 1px solid #334155; height: 18px;"></div>
+                            <p style="font-size: 10px; color: #334155; margin: 4px 0 0 0; font-weight: 700; letter-spacing: 0.4px;">RECIBIDO / CLIENTE</p>
+                        </div>
+                    </div>`}
+                </div>
             </div>
         `;
 

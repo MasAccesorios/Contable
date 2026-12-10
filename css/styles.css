@@ -1364,6 +1364,23 @@ html[data-theme^="dark"] .quick-action-hub {
         padding: 0 !important;
         box-shadow: none !important;
     }
+
+    /* Mantener proporciones físicas reales de Media Carta (mitad superior) y Carta Completa al imprimir */
+    .preview-document-template.hoja-media-carta .preview-scale-wrapper > div,
+    .print-document-template.hoja-media-carta {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 124mm !important;
+        padding: 0 !important;
+    }
+
+    .preview-document-template.hoja-carta-completa .preview-scale-wrapper > div,
+    .print-document-template.hoja-carta-completa {
+        display: flex !important;
+        flex-direction: column !important;
+        min-height: 250mm !important;
+        padding: 0 !important;
+    }
 }
 
 /* ==========================================================
