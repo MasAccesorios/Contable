@@ -828,23 +828,28 @@ describe('Módulo Cuentas de Cobro - TDD Test Suite', () => {
             assert.strictEqual(numeroALetras(null), 'Cero Pesos M/CTE.');
         });
 
-        it('PrintManager.buildCuentaCobroHtml debe usar formato corporativo, datos reales del emisor y constancia tributaria válida', () => {
+        it('PrintManager.buildCuentaCobroHtml debe usar formato corporativo sin logo, con firma y constancia tributaria válida', () => {
             const pmSource = fs.readFileSync(new URL('../js/shared/printManager.js', import.meta.url), 'utf8');
+            const ccStart = pmSource.indexOf('buildCuentaCobroHtml(');
+            const ccEnd = pmSource.indexOf('printCuentaCobro(', ccStart);
+            const ccBlock = pmSource.slice(ccStart, ccEnd);
 
-            // Datos del emisor y logo discreto
-            assert.match(pmSource, /LogoMas\.png\?v=2/);
-            assert.match(pmSource, /DIEGO IZQUIERDO/);
-            assert.match(pmSource, /79981638-4/);
-            assert.match(pmSource, /Cra\. 111A No\. 148-50 4-1404/);
-            assert.match(pmSource, /Bogotá D\.C\./);
-            assert.match(pmSource, /mauricioizquierdo@gmail\.com/);
+            // Datos del emisor, firma manuscrita y sin logo comercial
+            assert.doesNotMatch(ccBlock, /LogoMas\.png/);
+            assert.match(ccBlock, /firmaDiego\.png\?v=1/);
+            assert.ok(fs.existsSync(new URL('../firmaDiego.png', import.meta.url)), 'firmaDiego.png debe existir en la raíz');
+            assert.match(ccBlock, /DIEGO IZQUIERDO/);
+            assert.match(ccBlock, /79981638-4/);
+            assert.match(ccBlock, /Cra\. 111A No\. 148-50 4-1404/);
+            assert.match(ccBlock, /Bogotá D\.C\./);
+            assert.match(ccBlock, /mauricioizquierdo@gmail\.com/);
 
             // Textos legales serios y sin cláusulas erróneas de factura cambiaria/centrales de riesgo
-            assert.match(pmSource, /Documento Soporte en Adquisiciones/);
-            assert.match(pmSource, /artículos 437 y 616-2 del Estatuto Tributario/);
-            assert.doesNotMatch(pmSource, /Art\. 774 del Código de Comercio/);
-            assert.doesNotMatch(pmSource, /centrales de riesgo/);
-            assert.doesNotMatch(pmSource, /Documento equivalente \/ Cuenta original/);
+            assert.match(ccBlock, /Documento Soporte en Adquisiciones/);
+            assert.match(ccBlock, /artículos 437 y 616-2 del Estatuto Tributario/);
+            assert.doesNotMatch(ccBlock, /Art\. 774 del Código de Comercio/);
+            assert.doesNotMatch(ccBlock, /centrales de riesgo/);
+            assert.doesNotMatch(ccBlock, /Documento equivalente \/ Cuenta original/);
 
             // Botón Descargar PDF en barra de vista previa
             assert.match(pmSource, /btn-descargar-pdf-preview/);

@@ -1063,17 +1063,12 @@ export const PrintManager = {
                 <div style="flex: 1 0 auto;">
                     <!-- MEMBRETE SUPERIOR -->
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f2942; padding-bottom: 14px; margin-bottom: 16px;">
-                        <div style="width: 63%; display: flex; align-items: flex-start; gap: 14px;">
-                            <div style="flex-shrink: 0; padding-right: 12px; border-right: 1px solid #d1d5db; display: flex; align-items: center; min-height: 44px;">
-                                <img src="LogoMas.png?v=2" alt="Logo" style="max-height: 36px; max-width: 96px; object-fit: contain; display: block; opacity: 0.92;" onerror="this.parentElement.style.display='none'">
-                            </div>
-                            <div style="min-width: 0;">
-                                <div style="font-size: 16px; font-weight: 700; color: #0f2942; letter-spacing: 0.4px; line-height: 1.2;">DIEGO IZQUIERDO</div>
-                                <div style="font-size: 10.5px; color: #1f2937; font-weight: 600; margin-top: 3px;">C.C. / NIT: 79981638-4 &middot; <span style="font-weight: 500; color: #4b5563;">No responsable de IVA</span></div>
-                                <div style="font-size: 10px; color: #6b7280; margin-top: 3px; line-height: 1.45;">
-                                    Cra. 111A No. 148-50 4-1404 &middot; Bogotá D.C., Colombia<br>
-                                    Tel: +57 315 851 2091 &middot; mauricioizquierdo@gmail.com
-                                </div>
+                        <div style="width: 63%;">
+                            <div style="font-size: 18px; font-weight: 700; color: #0f2942; letter-spacing: 0.4px; line-height: 1.2;">DIEGO IZQUIERDO</div>
+                            <div style="font-size: 10.5px; color: #1f2937; font-weight: 600; margin-top: 4px;">C.C. / NIT: 79981638-4 &middot; <span style="font-weight: 500; color: #4b5563;">No responsable de IVA</span></div>
+                            <div style="font-size: 10px; color: #6b7280; margin-top: 3px; line-height: 1.45;">
+                                Cra. 111A No. 148-50 4-1404 &middot; Bogotá D.C., Colombia<br>
+                                Tel: +57 315 851 2091 &middot; mauricioizquierdo@gmail.com
                             </div>
                         </div>
 
@@ -1224,7 +1219,9 @@ export const PrintManager = {
                     <div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 36px; margin-bottom: 16px;">
                         <div style="width: 44%;">
                             <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Atentamente,</div>
-                            <div style="height: 44px; border-bottom: 1px solid #374151; margin-bottom: 6px;"></div>
+                            <div style="height: 76px; display: flex; align-items: flex-end; padding-bottom: 2px; border-bottom: 1px solid #374151; margin-bottom: 6px;">
+                                <img src="firmaDiego.png?v=1" alt="Firma Diego Izquierdo" style="max-height: 70px; max-width: 195px; width: auto; height: auto; object-fit: contain; display: block;" onerror="this.style.display='none'">
+                            </div>
                             <div style="font-size: 11px; font-weight: 700; color: #111827;">DIEGO IZQUIERDO</div>
                             <div style="font-size: 9.5px; color: #4b5563;">C.C. / NIT: 79981638-4</div>
                             <div style="font-size: 9px; color: #6b7280; margin-top: 1px;">Tel: +57 315 851 2091 &middot; mauricioizquierdo@gmail.com</div>
@@ -1232,7 +1229,7 @@ export const PrintManager = {
                         ${!esCancelada ? `
                         <div style="width: 44%;">
                             <div style="font-size: 10px; color: #6b7280; margin-bottom: 4px;">Recibido y aceptado por:</div>
-                            <div style="height: 44px; border-bottom: 1px solid #374151; margin-bottom: 6px;"></div>
+                            <div style="height: 76px; border-bottom: 1px solid #374151; margin-bottom: 6px;"></div>
                             <div style="font-size: 11px; font-weight: 700; color: #111827; text-transform: uppercase;">${escapeHtml(doc.cliente_razon_social) || 'ADQUIRIENTE'}</div>
                             <div style="font-size: 9.5px; color: #4b5563;">${doc.cliente_nit ? `NIT / C.C.: ${escapeHtml(doc.cliente_nit)}` : 'Firma, nombre y fecha de recibido'}</div>
                         </div>` : ''}
