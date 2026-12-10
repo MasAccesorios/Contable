@@ -27,7 +27,6 @@ export const PagosRecibidosTemplates = {
     getComprobanteHTML(t, isPrintMode = false) {
         return `
             <style>
-                @page { size: 215.9mm 139.7mm; margin: 5mm; } /* Formato Media Carta (Half-Letter) */
                 @media print {
                     body {
                         margin: 0;
@@ -35,8 +34,8 @@ export const PagosRecibidosTemplates = {
                         -webkit-print-color-adjust: exact !important;
                         print-color-adjust: exact !important;
                     }
-                    .mas-receipt-container { padding: 0 !important; margin: 0 auto !important; padding-top: 4mm !important; }
-                    .mas-receipt-card { page-break-inside: avoid; }
+                    .mas-receipt-container { padding: 0 !important; margin: 0 auto !important; }
+                    .mas-receipt-card { page-break-inside: avoid; box-shadow: none !important; }
                 }
                 .mas-receipt-container {
                     font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -145,8 +144,8 @@ export const PagosRecibidosTemplates = {
                     z-index: 0;
                 }
             </style>
-            <div class="mas-receipt-container" style="padding: 20px;">
-                <div class="mas-receipt-card">
+            <div class="mas-receipt-container" style="padding: ${isPrintMode ? '0' : '20px'};">
+                <div class="mas-receipt-card" style="${isPrintMode ? 'box-shadow: none;' : ''}">
                     
                     <div class="mas-receipt-header d-flex justify-content-between align-items-center position-relative" style="z-index: 1;">
                         <div>
@@ -167,7 +166,7 @@ export const PagosRecibidosTemplates = {
                         <div class="row mb-3 align-items-start">
                             <div class="col-sm-6 mb-2 mb-sm-0">
                                 <div class="mas-receipt-info-label">Recibido de</div>
-                                ${(t.contacto_id || t.facturas?.contacto_id) ? `
+                                ${(!isPrintMode && (t.contacto_id || t.facturas?.contacto_id)) ? `
                                 <a href="#/contactos/ver/${t.contacto_id || t.facturas?.contacto_id}" class="mas-receipt-info-value text-decoration-none d-inline-flex align-items-center gap-1" title="${escapeHtml(t.contactos?.nombre || t.facturas?.contactos?.nombre) || 'Cliente Contado'}" style="font-size: 14px; font-weight: 700; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--bs-primary);">
                                     <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(t.contactos?.nombre || t.facturas?.contactos?.nombre) || 'Cliente Contado'}</span>
                                     <i class="bi bi-box-arrow-up-right" style="font-size: 0.75rem;"></i>

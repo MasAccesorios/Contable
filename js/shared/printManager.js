@@ -8,17 +8,205 @@ import { copyImageToClipboard } from './clipboardUtils.js';
 import {
     PAPER_WIDTH_PX,
     estimateDocumentPageSize,
+    resolveInitialPageSize,
     getPaperMetrics,
     shouldAutoUpgradeToCartaCompleta,
     getCaptureHeightPx
 } from './printLayoutUtils.js';
+import { buildPdfBlobFromCanvas } from './printPdfUtils.js';
 /**
  * GESTOR DE IMPRESIÓN DINÁMICA (MEDIA HOJA / HOJA COMPLETA)
- * Genera un contenedor temporal formateado para imprimir un documento.
+ * Single Source of Truth: Vista Previa, WhatsApp, Copiar imagen, Descargar e Impresión Física
+ * comparten exactamente el mismo lienzo renderizado (816px) y formato físico Carta/Media Carta.
  */
 
 
 export const PrintManager = {
+    _activePdfUrl: null,
+    _activePdfCleanupTimer: null,
+
+    _cleanupPdfPrintFrame() {
+        if (this._activePdfCleanupTimer) {
+            clearTimeout(this._activePdfCleanupTimer);
+            this._activePdfCleanupTimer = null;
+        }
+        const prevFrame = document.getElementById('print-pdf-iframe');
+        if (prevFrame) prevFrame.remove();
+        if (this._activePdfUrl) {
+            try { URL.revokeObjectURL(this._activePdfUrl); } catch (_) {}
+            this._activePdfUrl = null;
+        }
+    },
+
+    async _ensureHtml2Canvas() {
+        if (window.html2canvas) return window.html2canvas;
+        await new Promise((resolve, reject) => {
+            const existing = document.querySelector('script[data-html2canvas-loader="1"]');
+            if (existing) {
+                existing.addEventListener('load', resolve, { once: true });
+                existing.addEventListener('error', () => reject(new Error('No se pudo cargar html2canvas')), { once: true });
+                return;
+            }
+            const script = document.createElement('script');
+            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+            script.dataset.html2canvasLoader = '1';
+            script.onload = resolve;
+            script.onerror = () => reject(new Error('No se pudo cargar html2canvas'));
+            document.head.appendChild(script);
+        });
+        if (!window.html2canvas) {
+            throw new Error('html2canvas no disponible tras carga');
+        }
+        return window.html2canvas;
+    },
+
+    async _waitForFonts(timeoutMs = 1500) {
+        if (!document.fonts || !document.fonts.ready) return;
+        await Promise.race([
+            document.fonts.ready.catch(() => {}),
+            new Promise((resolve) => setTimeout(resolve, timeoutMs))
+        ]);
+    },
+
+    async _captureElementToCanvas(paperEl, { minHeight, scale = 2 } = {}) {
+        const html2canvas = await this._ensureHtml2Canvas();
+        await Promise.all([
+            this._waitForImages(paperEl),
+            this._waitForFonts()
+        ]);
+
+        const captureHeight = getCaptureHeightPx({
+            minHeight,
+            scrollHeight: paperEl.scrollHeight,
+            offsetHeight: paperEl.offsetHeight
+        });
+
+        const canvas = await html2canvas(paperEl, {
+            scale,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            width: PAPER_WIDTH_PX,
+            height: captureHeight,
+            windowWidth: PAPER_WIDTH_PX + 40,
+            windowHeight: captureHeight + 40
+        });
+
+        return { canvas, captureHeight };
+    },
+
+    async _printPdfBlob(pdfBlob) {
+        this._cleanupPdfPrintFrame();
+        const pdfUrl = URL.createObjectURL(pdfBlob);
+        this._activePdfUrl = pdfUrl;
+
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        if (isMobile) {
+            const win = window.open(pdfUrl, '_blank');
+            if (win) {
+                this._activePdfCleanupTimer = setTimeout(() => this._cleanupPdfPrintFrame(), 180000);
+                return true;
+            }
+            this._cleanupPdfPrintFrame();
+            return false;
+        }
+
+        return new Promise((resolve) => {
+            const iframe = document.createElement('iframe');
+            iframe.id = 'print-pdf-iframe';
+            iframe.title = 'Documento para impresión';
+            iframe.style.position = 'fixed';
+            iframe.style.left = '-10px';
+            iframe.style.top = '-10px';
+            iframe.style.width = '1px';
+            iframe.style.height = '1px';
+            iframe.style.opacity = '0.01';
+            iframe.style.border = '0';
+            iframe.style.pointerEvents = 'none';
+
+            let settled = false;
+            const finish = (ok) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(loadTimeout);
+                if (ok) {
+                    // Mantener el Blob URL vivo mientras el usuario interactúa con el diálogo de impresión
+                    this._activePdfCleanupTimer = setTimeout(() => this._cleanupPdfPrintFrame(), 180000);
+                } else {
+                    this._cleanupPdfPrintFrame();
+                }
+                resolve(ok);
+            };
+
+            const loadTimeout = setTimeout(() => finish(false), 6000);
+
+            iframe.onload = () => {
+                setTimeout(() => {
+                    try {
+                        if (!iframe.contentWindow) {
+                            finish(false);
+                            return;
+                        }
+                        iframe.contentWindow.focus();
+                        iframe.contentWindow.print();
+                        finish(true);
+                    } catch (err) {
+                        console.warn('Error al invocar impresión desde iframe PDF:', err);
+                        finish(false);
+                    }
+                }, 250);
+            };
+
+            iframe.onerror = () => finish(false);
+
+            document.body.appendChild(iframe);
+            iframe.src = pdfUrl;
+        });
+    },
+
+    async _printElementAsExactPdf(paperEl, { pageSize, minHeight, userSelectedPageSize = false } = {}) {
+        const { canvas, captureHeight } = await this._captureElementToCanvas(paperEl, {
+            minHeight,
+            scale: 3 // ~288 DPI sobre hoja Carta (8.5 in) para nitidez láser
+        });
+        const effectivePageSize = (!userSelectedPageSize && pageSize === 'media-carta' && captureHeight > 560)
+            ? 'carta-completa'
+            : pageSize;
+        const pdfBlob = buildPdfBlobFromCanvas(canvas, {
+            captureWidthPx: PAPER_WIDTH_PX,
+            captureHeightPx: captureHeight,
+            pageSize: effectivePageSize,
+            jpegQuality: 0.96
+        });
+        return this._printPdfBlob(pdfBlob);
+    },
+
+    _fallbackDirectHtmlPrint(innerHtmlContent, printClass, pageSize) {
+        const oldPrintContainer = document.getElementById('print-document-render');
+        if (oldPrintContainer) oldPrintContainer.remove();
+
+        const printContainer = document.createElement('div');
+        printContainer.id = 'print-document-render';
+        printContainer.className = `print-document-template ${printClass}`;
+        printContainer.innerHTML = innerHtmlContent;
+        document.body.appendChild(printContainer);
+
+        if (pageSize) this._injectPageSizeStyle(pageSize);
+
+        const cleanupPrint = () => {
+            if (document.body.contains(printContainer)) printContainer.remove();
+            this._removePageSizeStyle();
+            window.removeEventListener('afterprint', cleanupPrint);
+        };
+        window.addEventListener('afterprint', cleanupPrint);
+
+        if (window._crudPrintCleanupFallback) clearTimeout(window._crudPrintCleanupFallback);
+        window._crudPrintCleanupFallback = setTimeout(cleanupPrint, 15000);
+
+        this._waitForImages(printContainer).then(() => {
+            window.print();
+        });
+    },
+
     _injectPageSizeStyle(pageSize) {
         const prev = document.getElementById('print-page-override');
         if (prev) prev.remove();
@@ -67,37 +255,77 @@ export const PrintManager = {
 
     _renderPreviewShell(innerHtmlContent, options) {
         const { mode, fileName, title = 'Documento', printClass = 'hoja-dinamica', pageSize = null, showPageSizeSelector = false, shareText = 'Adjunto el documento solicitado.', phone = '' } = options;
-        let activePageSize = pageSize || (printClass === 'hoja-media-carta' ? 'media-carta' : 'carta-completa');
+        let activePageSize = resolveInitialPageSize({ pageSize, printClass });
 
         if (mode === 'print') {
-            const oldPrintContainer = document.getElementById('print-document-render');
-            if (oldPrintContainer) oldPrintContainer.remove();
-
-            const printContainer = document.createElement('div');
-            printContainer.id = 'print-document-render';
-            printContainer.className = `print-document-template ${printClass}`;
-            printContainer.innerHTML = innerHtmlContent;
-            document.body.appendChild(printContainer);
-
-            if (pageSize) this._injectPageSizeStyle(pageSize);
-
-            const cleanupPrint = () => {
-                if (document.body.contains(printContainer)) printContainer.remove();
-                this._removePageSizeStyle();
-                window.removeEventListener('afterprint', cleanupPrint);
-            };
-            window.addEventListener('afterprint', cleanupPrint);
-
-            if (window._crudPrintCleanupFallback) clearTimeout(window._crudPrintCleanupFallback);
-            window._crudPrintCleanupFallback = setTimeout(cleanupPrint, 15000);
-
             if (typeof window.cleanupFloatingElements === 'function') {
                 window.cleanupFloatingElements();
             }
 
-            this._waitForImages(printContainer).then(() => {
-                window.print();
-            });
+            // Renderizar en lienzo offscreen idéntico al de Vista Previa / WhatsApp para imprimir PDF exacto
+            const host = document.createElement('div');
+            host.style.position = 'fixed';
+            host.style.left = '-10000px';
+            host.style.top = '0';
+            host.style.width = `${PAPER_WIDTH_PX}px`;
+            host.style.pointerEvents = 'none';
+            host.style.opacity = '0';
+            host.style.zIndex = '-9999';
+
+            const offscreenPaper = document.createElement('div');
+            const applyOffscreenMetrics = (size) => {
+                const metrics = getPaperMetrics({ showPageSizeSelector, activePageSize: size, printClass });
+                offscreenPaper.style.width = `${metrics.width}px`;
+                offscreenPaper.style.minHeight = `${metrics.minHeight}px`;
+                offscreenPaper.style.padding = metrics.padding;
+                offscreenPaper.style.boxSizing = 'border-box';
+                offscreenPaper.style.backgroundColor = '#ffffff';
+                offscreenPaper.style.fontFamily = "'Inter', sans-serif";
+                offscreenPaper.style.color = '#212529';
+                offscreenPaper.style.position = 'relative';
+                if (metrics.useFlexSheet) {
+                    offscreenPaper.style.display = 'flex';
+                    offscreenPaper.style.flexDirection = 'column';
+                }
+                return metrics;
+            };
+
+            let currentMetrics = applyOffscreenMetrics(activePageSize);
+            offscreenPaper.innerHTML = innerHtmlContent;
+            host.appendChild(offscreenPaper);
+            document.body.appendChild(host);
+
+            (async () => {
+                try {
+                    await Promise.all([
+                        this._waitForImages(offscreenPaper),
+                        this._waitForFonts()
+                    ]);
+
+                    const measuredHeight = Math.ceil(offscreenPaper.scrollHeight || offscreenPaper.offsetHeight || 0);
+                    if (shouldAutoUpgradeToCartaCompleta({
+                        activePageSize,
+                        userSelectedPageSize: false,
+                        measuredHeightPx: measuredHeight
+                    })) {
+                        activePageSize = 'carta-completa';
+                        currentMetrics = applyOffscreenMetrics(activePageSize);
+                    }
+
+                    const printed = await this._printElementAsExactPdf(offscreenPaper, {
+                        pageSize: activePageSize,
+                        minHeight: currentMetrics.minHeight
+                    });
+                    if (!printed) {
+                        this._fallbackDirectHtmlPrint(innerHtmlContent, printClass, activePageSize);
+                    }
+                } catch (err) {
+                    console.warn('No se pudo generar PDF exacto para impresión directa, usando fallback HTML:', err);
+                    this._fallbackDirectHtmlPrint(innerHtmlContent, printClass, activePageSize);
+                } finally {
+                    if (document.body.contains(host)) host.remove();
+                }
+            })();
             return;
         }
 
@@ -219,11 +447,59 @@ export const PrintManager = {
             closeHeader.querySelector('.btn-cerrar-preview').addEventListener('click', () => {
                 if (typeof cleanupPreview === 'function') cleanupPreview();
                 this._removePageSizeStyle();
+                this._cleanupPdfPrintFrame();
                 container.remove();
             });
 
             const btnImprimir = closeHeader.querySelector('.btn-imprimir-preview');
+            const originalImprimirHtml = btnImprimir ? btnImprimir.innerHTML : '';
+            let isPrintingPdf = false;
             btnImprimir?.addEventListener('click', async () => {
+                if (isPrintingPdf) return;
+                isPrintingPdf = true;
+                btnImprimir.disabled = true;
+                btnImprimir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+
+                const oldScrollTop = container.scrollTop;
+                const savedTransform = paperContent?.style.transform;
+                const savedOrigin = paperContent?.style.transformOrigin;
+                let printedViaPdf = false;
+
+                try {
+                    container.scrollTop = 0;
+                    if (paperContent) {
+                        paperContent.style.transform = 'none';
+                        paperContent.style.transformOrigin = 'top center';
+                    }
+
+                    await Promise.all([
+                        this._waitForImages(paperContent),
+                        this._waitForFonts()
+                    ]);
+                    autoUpgradeIfOverflow();
+
+                    const paperMetrics = getPaperMetrics({ showPageSizeSelector, activePageSize, printClass });
+                    printedViaPdf = await this._printElementAsExactPdf(paperContent, {
+                        pageSize: activePageSize,
+                        minHeight: paperMetrics.minHeight,
+                        userSelectedPageSize
+                    });
+                } catch (err) {
+                    console.warn('Error generando PDF de impresión exacta, usando fallback HTML:', err);
+                    printedViaPdf = false;
+                } finally {
+                    if (paperContent && savedTransform !== undefined) paperContent.style.transform = savedTransform;
+                    if (paperContent && savedOrigin !== undefined) paperContent.style.transformOrigin = savedOrigin;
+                    container.scrollTop = oldScrollTop;
+                    if (typeof applyResponsiveScale === 'function') applyResponsiveScale();
+                    btnImprimir.innerHTML = originalImprimirHtml;
+                    btnImprimir.disabled = false;
+                    isPrintingPdf = false;
+                }
+
+                if (printedViaPdf) return;
+
+                // Fallback HTML en caso de bloqueo offline sin html2canvas
                 await this._waitForImages(paperContent);
                 closeHeader.classList.add('d-none');
                 const prevTransform = paperContent?.style.transform;
@@ -253,7 +529,6 @@ export const PrintManager = {
                 };
                 window.addEventListener('afterprint', restoreAfterPrint);
                 window.print();
-                restoreAfterPrint();
             });
             
             const btnCompartir = closeHeader.querySelector('.btn-compartir-preview');
@@ -281,17 +556,11 @@ export const PrintManager = {
             const precacheShareImage = async () => {
                 const currentVersion = ++precacheVersion;
                 try {
-                    if (!window.html2canvas) {
-                        await new Promise((resolve, reject) => {
-                            const script = document.createElement('script');
-                            script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-                            script.onload = resolve;
-                            script.onerror = () => reject(new Error('No se pudo cargar html2canvas'));
-                            document.head.appendChild(script);
-                        });
-                    }
-                    
-                    await this._waitForImages(paperContent);
+                    await this._ensureHtml2Canvas();
+                    await Promise.all([
+                        this._waitForImages(paperContent),
+                        this._waitForFonts()
+                    ]);
                     const oldScrollTop = container.scrollTop;
                     container.scrollTop = 0;
                     

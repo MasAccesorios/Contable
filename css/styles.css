@@ -1332,9 +1332,10 @@ html[data-theme^="dark"] .quick-action-hub {
         color: #212529;
     }
     
-    .print-document-template.formato-media-carta {
+    .print-document-template.formato-media-carta,
+    .preview-document-template.formato-media-carta {
         page: hoja-media-carta;
-        padding: 15px !important;
+        padding: 0 !important;
     }
 
     #print-view-container,

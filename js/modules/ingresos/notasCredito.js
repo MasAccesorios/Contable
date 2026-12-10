@@ -381,8 +381,8 @@ export const NotasCreditoModule = {
                             letter-spacing: -0.6px;
                         }
                     </style>
-                    <div class="mas-receipt-container" style="padding: 20px;">
-                        <div class="mas-receipt-card">
+                    <div class="mas-receipt-container" style="padding: 0;">
+                        <div class="mas-receipt-card" style="box-shadow: none;">
                             <div class="mas-receipt-header d-flex justify-content-between align-items-center">
                                 <div><img src="LogoMas.png" alt="MAS Accesorios" style="max-height: 40px; object-fit: contain;"></div>
                                 <div class="text-end">
@@ -476,7 +476,9 @@ export const NotasCreditoModule = {
                         mode: 'preview', 
                         title: 'Nota de Crédito', 
                         fileName: `NotaCredito_${nota.numero || nota.id}.png`, 
-                        printClass: 'formato-media-carta' 
+                        printClass: 'formato-media-carta',
+                        pageSize: 'media-carta',
+                        showPageSizeSelector: true
                     });
                     
                     setTimeout(() => {

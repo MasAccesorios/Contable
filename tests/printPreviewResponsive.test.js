@@ -7,10 +7,19 @@ import {
     MEDIA_CARTA_HEIGHT_PX,
     CARTA_COMPLETA_HEIGHT_PX,
     estimateDocumentPageSize,
+    resolveInitialPageSize,
     getPaperMetrics,
     shouldAutoUpgradeToCartaCompleta,
     getCaptureHeightPx
 } from '../js/shared/printLayoutUtils.js';
+import {
+    LETTER_WIDTH_PT,
+    LETTER_HEIGHT_PT,
+    HALF_LETTER_HEIGHT_PT,
+    computePdfPagePlans,
+    buildPdfFromJpegPages,
+    dataUrlToUint8Array
+} from '../js/shared/printPdfUtils.js';
 
 describe('PrintManager Responsive Preview - iPhone Fit to Screen Suite', () => {
     const BASE_WIDTH = 816;
@@ -311,5 +320,137 @@ describe('PrintManager - Proporciones Reales Media Carta / Carta Completa (Cotiz
         assert.match(pmSource, /getCaptureHeightPx\(/);
         assert.match(cssSource, /\.preview-document-template\.hoja-media-carta\s+\.preview-scale-wrapper\s*>\s*div[\s\S]*min-height:\s*124mm\s*!important/);
         assert.match(cssSource, /\.preview-document-template\.hoja-carta-completa\s+\.preview-scale-wrapper\s*>\s*div[\s\S]*min-height:\s*250mm\s*!important/);
+    });
+});
+
+describe('PrintManager - Motor PDF 1.4 Exacto e Identidad Universal de Recibos', () => {
+    it('resolveInitialPageSize y getPaperMetrics deben asignar Media Carta (528px) a Recibos de Caja, Egresos y Notas Crédito', () => {
+        assert.strictEqual(resolveInitialPageSize({ printClass: 'formato-media-carta' }), 'media-carta');
+        assert.strictEqual(resolveInitialPageSize({ printClass: 'hoja-media-carta' }), 'media-carta');
+        assert.strictEqual(resolveInitialPageSize({ printClass: 'hoja-carta-completa' }), 'carta-completa');
+        assert.strictEqual(resolveInitialPageSize({ printClass: 'cuenta-cobro' }), 'carta-completa');
+        assert.strictEqual(resolveInitialPageSize({ pageSize: 'carta-completa', printClass: 'formato-media-carta' }), 'carta-completa');
+
+        const receiptMetrics = getPaperMetrics({
+            showPageSizeSelector: true,
+            activePageSize: 'media-carta',
+            printClass: 'formato-media-carta'
+        });
+        assert.strictEqual(receiptMetrics.width, PAPER_WIDTH_PX);
+        assert.strictEqual(receiptMetrics.minHeight, MEDIA_CARTA_HEIGHT_PX);
+        assert.strictEqual(receiptMetrics.useFlexSheet, false);
+    });
+
+    it('computePdfPagePlans debe posicionar Media Carta exactamente en la mitad superior de una hoja Carta (612×792 pt)', () => {
+        const plans = computePdfPagePlans({
+            captureWidthPx: PAPER_WIDTH_PX,
+            captureHeightPx: MEDIA_CARTA_HEIGHT_PX,
+            pageSize: 'media-carta'
+        });
+
+        assert.strictEqual(plans.length, 1);
+        assert.strictEqual(plans[0].pageWidthPt, LETTER_WIDTH_PT);
+        assert.strictEqual(plans[0].pageHeightPt, LETTER_HEIGHT_PT);
+        assert.strictEqual(plans[0].drawWidth, LETTER_WIDTH_PT);
+        assert.strictEqual(plans[0].drawHeight, HALF_LETTER_HEIGHT_PT);
+        assert.strictEqual(plans[0].drawX, 0);
+        assert.strictEqual(plans[0].drawY, HALF_LETTER_HEIGHT_PT); // Anclado arriba (396..792)
+    });
+
+    it('computePdfPagePlans debe encajar proporcionalmente Media Carta manual si el contenido supera 528px sin invadir la mitad inferior', () => {
+        const plans = computePdfPagePlans({
+            captureWidthPx: PAPER_WIDTH_PX,
+            captureHeightPx: 660,
+            pageSize: 'media-carta'
+        });
+
+        assert.strictEqual(plans.length, 1);
+        assert.strictEqual(plans[0].drawHeight, HALF_LETTER_HEIGHT_PT);
+        assert.strictEqual(plans[0].drawY, HALF_LETTER_HEIGHT_PT);
+        assert.ok(plans[0].drawWidth < LETTER_WIDTH_PT, 'Debe reducir ancho proporcionalmente para no deformar');
+        assert.ok(plans[0].drawX > 0, 'Debe centrar horizontalmente al escalar');
+    });
+
+    it('computePdfPagePlans debe posicionar Carta Completa en 1 página exacta y dividir documentos largos en multipágina Carta', () => {
+        const single = computePdfPagePlans({
+            captureWidthPx: PAPER_WIDTH_PX,
+            captureHeightPx: CARTA_COMPLETA_HEIGHT_PX,
+            pageSize: 'carta-completa'
+        });
+        assert.strictEqual(single.length, 1);
+        assert.strictEqual(single[0].drawX, 0);
+        assert.strictEqual(single[0].drawY, 0);
+        assert.strictEqual(single[0].drawWidth, LETTER_WIDTH_PT);
+        assert.strictEqual(single[0].drawHeight, LETTER_HEIGHT_PT);
+
+        const multi = computePdfPagePlans({
+            captureWidthPx: PAPER_WIDTH_PX,
+            captureHeightPx: 2200,
+            pageSize: 'carta-completa'
+        });
+        assert.strictEqual(multi.length, 3);
+        assert.strictEqual(multi[0].srcYRatio, 0);
+        assert.ok(multi[1].srcYRatio > 0 && multi[1].srcYRatio < 1);
+        assert.ok(multi[2].drawHeight < LETTER_HEIGHT_PT, 'La última hoja parcial debe conservar su altura proporcional anclada arriba');
+    });
+
+    it('buildPdfFromJpegPages debe generar un PDF 1.4 válido con tabla xref exacta en offsets de bytes', () => {
+        // JPEG mínimo sintético (SOI + payload + EOI) para probar integridad estructural del contenedor PDF
+        const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+        const pdfBytes = buildPdfFromJpegPages([{
+            jpegBytes: fakeJpeg,
+            pixelWidth: 2448,
+            pixelHeight: 1584,
+            drawX: 0,
+            drawY: 396,
+            drawWidth: 612,
+            drawHeight: 396,
+            pageWidthPt: 612,
+            pageHeightPt: 792
+        }]);
+
+        const pdfText = Buffer.from(pdfBytes).toString('latin1');
+        assert.ok(pdfText.startsWith('%PDF-1.4\n'), 'Debe iniciar con header PDF 1.4');
+        assert.ok(pdfText.endsWith('%%EOF\n'), 'Debe terminar con %%EOF');
+        assert.match(pdfText, /\/MediaBox \[0 0 612 792\]/);
+        assert.match(pdfText, /\/Filter \/DCTDecode/);
+        assert.match(pdfText, /612 0 0 396 0 396 cm/);
+
+        // Verificar que cada offset de la tabla xref apunte exactamente al inicio de "<id> 0 obj\n"
+        const xrefStartMatch = pdfText.match(/startxref\n(\d+)\n%%EOF/);
+        assert.ok(xrefStartMatch, 'Debe incluir startxref válido');
+        const xrefPos = Number(xrefStartMatch[1]);
+        assert.strictEqual(pdfText.slice(xrefPos, xrefPos + 4), 'xref');
+
+        const xrefLines = pdfText.slice(xrefPos).split('\n').slice(2, 8);
+        assert.strictEqual(xrefLines[0], '0000000000 65535 f ');
+        for (let objId = 1; objId <= 5; objId++) {
+            const offset = Number(xrefLines[objId].slice(0, 10));
+            const header = pdfText.slice(offset, offset + `${objId} 0 obj\n`.length);
+            assert.strictEqual(header, `${objId} 0 obj\n`, `Offset de objeto ${objId} debe ser exacto`);
+        }
+    });
+
+    it('dataUrlToUint8Array debe decodificar correctamente un Data URL base64', () => {
+        const bytes = dataUrlToUint8Array('data:image/jpeg;base64,/9j/2Q==');
+        assert.deepEqual(Array.from(bytes), [0xff, 0xd8, 0xff, 0xd9]);
+    });
+
+    it('PrintManager, pagosRecibidos, pagosRealizados y notasCredito deben usar motor PDF unificado sin @page contaminante', () => {
+        const pmSource = fs.readFileSync(new URL('../js/shared/printManager.js', import.meta.url), 'utf8');
+        const pagosRecTpl = fs.readFileSync(new URL('../js/modules/ingresos/pagosRecibidos/pagosRecibidos.templates.js', import.meta.url), 'utf8');
+        const pagosRealTpl = fs.readFileSync(new URL('../js/modules/gastos/pagosRealizados/pagosRealizados.templates.js', import.meta.url), 'utf8');
+        const pagosRecJs = fs.readFileSync(new URL('../js/modules/ingresos/pagosRecibidos/pagosRecibidos.js', import.meta.url), 'utf8');
+        const pagosRealJs = fs.readFileSync(new URL('../js/modules/gastos/pagosRealizados/pagosRealizados.js', import.meta.url), 'utf8');
+        const ncJs = fs.readFileSync(new URL('../js/modules/ingresos/notasCredito.js', import.meta.url), 'utf8');
+
+        assert.match(pmSource, /_printElementAsExactPdf\(/);
+        assert.match(pmSource, /buildPdfBlobFromCanvas\(/);
+        assert.match(pmSource, /print-pdf-iframe/);
+        assert.doesNotMatch(pagosRecTpl, /@page\s*\{/);
+        assert.doesNotMatch(pagosRealTpl, /@page\s*\{/);
+        assert.match(pagosRecJs, /pageSize:\s*'media-carta'/);
+        assert.match(pagosRealJs, /pageSize:\s*'media-carta'/);
+        assert.match(ncJs, /pageSize:\s*'media-carta'/);
     });
 });

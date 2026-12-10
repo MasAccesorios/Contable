@@ -134,7 +134,14 @@ export const PagosRealizadosModule = {
             if (t) {
                 const { PrintManager } = await import('../../../shared/printManager.js');
                 const idVisual = t.grupo_pago_id ? (t.numero_recibo ? String(t.numero_recibo).padStart(4, '0') : t.grupo_pago_id) : (t.numero || t.id);
-                PrintManager._renderPreviewShell(this.getComprobanteHTML(t, true), { mode: mode === 'vista-previa' ? 'preview' : 'print', title: 'Comprobante de Egreso', fileName: `comprobante_egreso_${idVisual}.png`, printClass: 'formato-media-carta' });
+                PrintManager._renderPreviewShell(this.getComprobanteHTML(t, true), {
+                    mode: mode === 'vista-previa' ? 'preview' : 'print',
+                    title: 'Comprobante de Egreso',
+                    fileName: `comprobante_egreso_${idVisual}.png`,
+                    printClass: 'formato-media-carta',
+                    pageSize: 'media-carta',
+                    showPageSizeSelector: true
+                });
             }
             return;
         }

@@ -63,7 +63,24 @@ export function estimateDocumentPageSize(doc = {}, productos = []) {
 }
 
 /**
- * Devuelve las métricas físicas del lienzo de vista previa y exportación PNG.
+ * Resuelve el tamaño de hoja inicial a partir del pageSize explícito o de la clase CSS de impresión.
+ */
+export function resolveInitialPageSize({ pageSize = null, printClass = 'hoja-dinamica' } = {}) {
+    if (pageSize === 'media-carta' || pageSize === 'carta-completa') {
+        return pageSize;
+    }
+    if (
+        printClass === 'hoja-media-carta' ||
+        printClass === 'formato-media-carta' ||
+        printClass === 'hoja-dinamica'
+    ) {
+        return 'media-carta';
+    }
+    return 'carta-completa';
+}
+
+/**
+ * Devuelve las métricas físicas del lienzo de vista previa, exportación PNG e impresión PDF.
  * Nunca usa minHeight 'auto' en Media Carta ni Carta Completa para preservar el tamaño real de la hoja.
  */
 export function getPaperMetrics({
@@ -71,20 +88,31 @@ export function getPaperMetrics({
     activePageSize = 'media-carta',
     printClass = 'hoja-dinamica'
 } = {}) {
+    const isReceiptCard = printClass === 'formato-media-carta';
+
     if (showPageSizeSelector) {
         if (activePageSize === 'media-carta') {
             return {
                 width: PAPER_WIDTH_PX,
                 minHeight: MEDIA_CARTA_HEIGHT_PX,
-                padding: '24px 32px',
-                useFlexSheet: true
+                padding: isReceiptCard ? '20px 24px' : '24px 32px',
+                useFlexSheet: !isReceiptCard
             };
         }
         return {
             width: PAPER_WIDTH_PX,
             minHeight: CARTA_COMPLETA_HEIGHT_PX,
-            padding: '36px 40px',
-            useFlexSheet: true
+            padding: isReceiptCard ? '28px 32px' : '36px 40px',
+            useFlexSheet: !isReceiptCard
+        };
+    }
+
+    if (printClass === 'hoja-media-carta' || isReceiptCard) {
+        return {
+            width: PAPER_WIDTH_PX,
+            minHeight: MEDIA_CARTA_HEIGHT_PX,
+            padding: isReceiptCard ? '20px 24px' : '24px 32px',
+            useFlexSheet: !isReceiptCard
         };
     }
 
