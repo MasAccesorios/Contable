@@ -51,6 +51,8 @@ export const DetalleBancoModule = {
     element: null,
     _supabase: null,
     _db: null,
+    _delegatedClickHandler: null,
+    _delegatedElement: null,
 
     async getSupabase() {
         if (this._supabase) return this._supabase;
@@ -852,7 +854,7 @@ export const DetalleBancoModule = {
                         </td>
 
                         <!-- Columna 6: Acciones Rápidas -->
-                        <td class="py-3 text-center" onclick="event.stopPropagation()">
+                        <td class="py-3 text-center acciones-cell">
                             <div class="dropdown d-inline-block">
                                 <button class="btn btn-sm btn-light border-0 p-1 text-muted" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Más opciones">
                                     <i class="bi bi-three-dots-vertical fs-6"></i>
@@ -862,7 +864,7 @@ export const DetalleBancoModule = {
                                     ${!estaConciliado ? `
                                         <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 btn-editar-transaccion" href="javascript:void(0)" data-id="${t.id}"><i class="bi bi-pencil text-secondary"></i> Editar</a></li>
                                         <li><hr class="dropdown-divider my-1"></li>
-                                        <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger btn-eliminar-banco" href="javascript:void(0)" data-id="${t.id}" data-grupo="${t.grupo_pago_id || ''}" data-monto="${t.monto}" data-fecha="${t.fecha}"><i class="bi bi-trash"></i> Eliminar</a></li>
+                                        <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 text-danger btn-eliminar-banco" href="javascript:void(0)" data-id="${t.id}" data-grupo="${escapeHtml(String(t.grupo_pago_id || ''))}" data-categoria="${escapeHtml(t.categoria || '')}" data-monto="${t.monto}" data-fecha="${t.fecha}"><i class="bi bi-trash"></i> Eliminar</a></li>
                                     ` : `
                                         <li><hr class="dropdown-divider my-1"></li>
                                         <li><span class="dropdown-item-text text-muted small fst-italic"><i class="bi bi-lock me-1"></i> Movimiento conciliado</span></li>
@@ -1031,16 +1033,28 @@ export const DetalleBancoModule = {
             });
         }
 
-        // 8. Delegación de clics en filas y acciones de movimientos
-        this.element.addEventListener('click', async (e) => {
+        // 8. Delegación de clics en filas y acciones de movimientos (evitando listeners duplicados tras re-render)
+        if (this._delegatedClickHandler && this._delegatedElement) {
+            this._delegatedElement.removeEventListener('click', this._delegatedClickHandler);
+        }
+        this._delegatedElement = this.element;
+        this._delegatedClickHandler = async (e) => {
             const btnVer = e.target.closest('.btn-ver-transaccion');
             const btnEditar = e.target.closest('.btn-editar-transaccion');
             const btnEliminar = e.target.closest('.btn-eliminar-banco');
             const trMov = e.target.closest('.movimiento-row');
 
+            const cerrarDropdownActivo = () => {
+                const toggle = e.target.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]');
+                if (toggle && typeof bootstrap !== 'undefined' && bootstrap.Dropdown) {
+                    bootstrap.Dropdown.getInstance(toggle)?.hide();
+                }
+            };
+
             if (btnEliminar) {
                 e.preventDefault();
                 e.stopPropagation();
+                cerrarDropdownActivo();
                 await this.confirmarEliminar(btnEliminar.dataset);
                 return;
             }
@@ -1048,6 +1062,7 @@ export const DetalleBancoModule = {
             if (btnEditar) {
                 e.preventDefault();
                 e.stopPropagation();
+                cerrarDropdownActivo();
                 await this.abrirModalDetalle(btnEditar.dataset.id, true);
                 return;
             }
@@ -1055,14 +1070,23 @@ export const DetalleBancoModule = {
             if (btnVer) {
                 e.preventDefault();
                 e.stopPropagation();
+                cerrarDropdownActivo();
                 await this.abrirModalDetalle(btnVer.dataset.id, false);
                 return;
             }
 
-            if (trMov && !e.target.closest('button') && !e.target.closest('a') && !e.target.closest('.dropdown-menu')) {
+            if (
+                trMov &&
+                !e.target.closest('button') &&
+                !e.target.closest('a') &&
+                !e.target.closest('.dropdown') &&
+                !e.target.closest('.dropdown-menu') &&
+                !e.target.closest('.acciones-cell')
+            ) {
                 await this.abrirModalDetalle(trMov.dataset.id, false);
             }
-        });
+        };
+        this.element.addEventListener('click', this._delegatedClickHandler);
     },
 
     async abrirModalDetalle(tId, autoEdit = false) {
@@ -1076,32 +1100,38 @@ export const DetalleBancoModule = {
                 this.state.offset = 0;
                 await this.loadInitialData();
                 this.render();
-            });
-
-            if (autoEdit) {
-                setTimeout(() => {
-                    const btnEdit = document.getElementById('btn-activar-edicion');
-                    if (btnEdit) btnEdit.click();
-                }, 200);
-            }
+            }, { startInEditMode: autoEdit });
         } catch (err) {
             console.error('[DetalleBancoModule] Error abriendo modal de transacción:', err);
         }
     },
 
-    async confirmarEliminar({ id, grupo, monto, fecha }) {
+    async confirmarEliminar({ id, grupo, categoria, monto, fecha }) {
         const montoFormat = this.formatMoney(monto);
-        if (confirm(`¿Está seguro que desea eliminar este movimiento por valor de ${montoFormat} del ${fecha}? Esta acción revertirá el saldo de la cuenta.`)) {
+        const esTransferenciaHint = categoria === 'Transferencia';
+        const mensaje = esTransferenciaHint
+            ? `¿Está seguro que desea eliminar esta transferencia por valor de ${montoFormat} del ${fecha}? Se anularán ambos movimientos (origen y destino) y se revertirán los saldos de las dos cuentas.`
+            : `¿Está seguro que desea eliminar este movimiento por valor de ${montoFormat} del ${fecha}? Esta acción revertirá el saldo de la cuenta.`;
+
+        if (confirm(mensaje)) {
             try {
                 const supabase = await this.getSupabase();
-                const { anularTransaccion } = await import('../../shared/transaccionesUtils.js');
-                if (grupo) {
-                    await anularTransaccion(grupo, true);
+                const db = await this.getDB();
+
+                let esTransferencia = esTransferenciaHint;
+                if (!esTransferencia && supabase && id) {
+                    const { data: row } = await supabase.from('pagos_ingresos').select('categoria').eq('id', parseInt(id, 10)).single();
+                    esTransferencia = row?.categoria === 'Transferencia';
+                }
+
+                if (esTransferencia) {
+                    const { error } = await supabase.rpc('anular_transferencia_pareja', { p_id: parseInt(id, 10) });
+                    if (error) throw error;
+                    if (db?.invalidateCache) db.invalidateCache('transacciones');
                 } else {
-                    const { data: row } = await supabase.from('pagos_ingresos').select('categoria').eq('id', id).single();
-                    if (row?.categoria === 'Transferencia') {
-                        const { error } = await supabase.rpc('anular_transferencia_pareja', { p_id: id });
-                        if (error) throw error;
+                    const { anularTransaccion } = await import('../../shared/transaccionesUtils.js');
+                    if (grupo) {
+                        await anularTransaccion(grupo, true);
                     } else {
                         await anularTransaccion(id, false);
                     }

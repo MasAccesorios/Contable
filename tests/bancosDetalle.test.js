@@ -2,6 +2,11 @@ import test, { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { DetalleBancoModule } from '../js/modules/bancos/detalle.js';
+import {
+    extraerNotaTransferencia,
+    resolverParejaTransferencia,
+    evaluarConciliacionTransferencia
+} from '../js/shared/transferenciaUtils.js';
 
 describe('Módulo Detalle Bancario y Libro Auxiliar 360° - TDD Test Suite', () => {
 
@@ -274,6 +279,201 @@ describe('Módulo Detalle Bancario y Libro Auxiliar 360° - TDD Test Suite', () 
             assert.ok(html.includes('dash-table-container'), 'Debe incluir dash-table-container');
             assert.ok(html.includes('#/bancos/conciliacion?banco_id=23'), 'Debe enlazar directamente a conciliar DaviPlata');
             assert.ok(html.includes('btn-export-excel'), 'Debe contener botón de exportar excel');
+        });
+    });
+
+    // =========================================================================
+    // 6. Regresión: Menú de acciones (Ver Detalle / Editar / Eliminar) y Transferencias
+    // =========================================================================
+    describe('Menú de acciones en tabla y lógica de transferencias', () => {
+        it('renderTableContent NO debe bloquear propagación en la celda de acciones y debe incluir data-categoria', () => {
+            const tbodyMock = { innerHTML: '' };
+            const footerMock = { innerHTML: '' };
+            const prevElement = DetalleBancoModule.element;
+            const prevTx = DetalleBancoModule.state.transacciones;
+            const prevTab = DetalleBancoModule.state.currentTab;
+            const prevSearch = DetalleBancoModule.state.searchQuery;
+            const prevDesde = DetalleBancoModule.state.fechaDesde;
+            const prevHasta = DetalleBancoModule.state.fechaHasta;
+
+            try {
+                DetalleBancoModule.element = {
+                    querySelector(sel) {
+                        if (sel === '#detail-grid-body') return tbodyMock;
+                        if (sel === '#detail-grid-footer') return footerMock;
+                        return null;
+                    }
+                };
+                DetalleBancoModule.state.currentTab = 'todas';
+                DetalleBancoModule.state.searchQuery = '';
+                DetalleBancoModule.state.fechaDesde = '';
+                DetalleBancoModule.state.fechaHasta = '';
+                DetalleBancoModule.state.transacciones = [{
+                    id: 26484,
+                    fecha: '2026-12-10',
+                    tipo: 'ingreso',
+                    monto: 20000,
+                    categoria: 'Transferencia',
+                    grupo_pago_id: '78c272aa-b556-4883-95cb-6465dcabb288',
+                    terceroNombre: 'Transferencia desde AAACaja general',
+                    terceroNit: '',
+                    cuentaContable: 'Transferencia',
+                    observaciones: 'Transferencia desde AAACaja general',
+                    conciliacion_id: null,
+                    conciliado_en: null
+                }];
+
+                DetalleBancoModule.renderTableContent();
+
+                assert.ok(!tbodyMock.innerHTML.includes('onclick="event.stopPropagation()"'), 'El <td> de acciones no debe tener stopPropagation en línea');
+                assert.ok(tbodyMock.innerHTML.includes('btn-ver-transaccion'), 'Debe renderizar botón Ver Detalle');
+                assert.ok(tbodyMock.innerHTML.includes('btn-editar-transaccion'), 'Debe renderizar botón Editar');
+                assert.ok(tbodyMock.innerHTML.includes('btn-eliminar-banco'), 'Debe renderizar botón Eliminar');
+                assert.ok(tbodyMock.innerHTML.includes('data-categoria="Transferencia"'), 'Debe propagar data-categoria para transferencias');
+            } finally {
+                DetalleBancoModule.element = prevElement;
+                DetalleBancoModule.state.transacciones = prevTx;
+                DetalleBancoModule.state.currentTab = prevTab;
+                DetalleBancoModule.state.searchQuery = prevSearch;
+                DetalleBancoModule.state.fechaDesde = prevDesde;
+                DetalleBancoModule.state.fechaHasta = prevHasta;
+            }
+        });
+
+        it('confirmarEliminar debe invocar anular_transferencia_pareja incluso cuando la transferencia tiene grupo_pago_id', async () => {
+            const rpcCalls = [];
+            let cacheInvalidated = null;
+            let reloaded = false;
+            let rendered = false;
+
+            const prevConfirm = globalThis.confirm;
+            const prevGetSupabase = DetalleBancoModule.getSupabase;
+            const prevGetDB = DetalleBancoModule.getDB;
+            const prevLoadInitial = DetalleBancoModule.loadInitialData;
+            const prevRender = DetalleBancoModule.render;
+
+            try {
+                globalThis.confirm = () => true;
+                DetalleBancoModule.getSupabase = async () => ({
+                    rpc: async (name, params) => {
+                        rpcCalls.push({ name, params });
+                        return { error: null };
+                    }
+                });
+                DetalleBancoModule.getDB = async () => ({
+                    invalidateCache: (store) => { cacheInvalidated = store; }
+                });
+                DetalleBancoModule.loadInitialData = async () => { reloaded = true; };
+                DetalleBancoModule.render = () => { rendered = true; };
+
+                await DetalleBancoModule.confirmarEliminar({
+                    id: '26484',
+                    grupo: '78c272aa-b556-4883-95cb-6465dcabb288',
+                    categoria: 'Transferencia',
+                    monto: '20000',
+                    fecha: '2026-12-10'
+                });
+
+                assert.strictEqual(rpcCalls.length, 1);
+                assert.strictEqual(rpcCalls[0].name, 'anular_transferencia_pareja');
+                assert.deepStrictEqual(rpcCalls[0].params, { p_id: 26484 });
+                assert.strictEqual(cacheInvalidated, 'transacciones');
+                assert.strictEqual(reloaded, true);
+                assert.strictEqual(rendered, true);
+            } finally {
+                globalThis.confirm = prevConfirm;
+                DetalleBancoModule.getSupabase = prevGetSupabase;
+                DetalleBancoModule.getDB = prevGetDB;
+                DetalleBancoModule.loadInitialData = prevLoadInitial;
+                DetalleBancoModule.render = prevRender;
+            }
+        });
+
+        it('extraerNotaTransferencia debe separar correctamente la nota después del guion largo', () => {
+            assert.strictEqual(extraerNotaTransferencia('Transferencia desde AAACaja general'), '');
+            assert.strictEqual(extraerNotaTransferencia('Transferencia a Nequi'), '');
+            assert.strictEqual(
+                extraerNotaTransferencia('Transferencia desde AAACaja general — Transferencia en efectivo Corresponsal'),
+                'Transferencia en efectivo Corresponsal'
+            );
+            assert.strictEqual(extraerNotaTransferencia('Nota manual antigua'), 'Nota manual antigua');
+        });
+
+        it('resolverParejaTransferencia debe emparejar por transferencia_id, grupo_pago_id y fallback legacy', () => {
+            const salida = {
+                id: 26483,
+                tipo: 'out',
+                monto: 20000,
+                fecha: '2026-12-10',
+                cuenta_id: 1,
+                estado: 'open',
+                categoria: 'Transferencia',
+                transferencia_id: '78c272aa-b556-4883-95cb-6465dcabb288',
+                grupo_pago_id: '78c272aa-b556-4883-95cb-6465dcabb288'
+            };
+            const entrada = {
+                id: 26484,
+                tipo: 'in',
+                monto: 20000,
+                fecha: '2026-12-10',
+                cuenta_id: 22,
+                estado: 'open',
+                categoria: 'Transferencia',
+                transferencia_id: '78c272aa-b556-4883-95cb-6465dcabb288',
+                grupo_pago_id: '78c272aa-b556-4883-95cb-6465dcabb288'
+            };
+
+            const resDesdeEntrada = resolverParejaTransferencia(entrada, [salida, entrada]);
+            assert.strictEqual(resDesdeEntrada.parejaEncontrada, true);
+            assert.strictEqual(resDesdeEntrada.origen.id, 26483);
+            assert.strictEqual(resDesdeEntrada.destino.id, 26484);
+
+            // Caso legacy sin UUID
+            const legacyOut = {
+                id: 25989,
+                tipo: 'out',
+                monto: 20000,
+                fecha: '2026-09-05',
+                cuenta_id: 1,
+                estado: 'open',
+                categoria: 'Transferencia',
+                transferencia_id: null,
+                grupo_pago_id: null,
+                created_at: '2026-09-06T00:57:14.562Z'
+            };
+            const legacyIn = {
+                id: 25990,
+                tipo: 'in',
+                monto: 20000,
+                fecha: '2026-09-05',
+                cuenta_id: 22,
+                estado: 'open',
+                categoria: 'Transferencia',
+                transferencia_id: null,
+                grupo_pago_id: null,
+                created_at: '2026-09-06T00:57:14.753Z'
+            };
+            const resLegacy = resolverParejaTransferencia(legacyIn, [legacyOut, legacyIn]);
+            assert.strictEqual(resLegacy.parejaEncontrada, true);
+            assert.strictEqual(resLegacy.origen.id, 25989);
+            assert.strictEqual(resLegacy.destino.id, 25990);
+        });
+
+        it('evaluarConciliacionTransferencia debe bloquear si cualquiera de las dos patas está conciliada', () => {
+            const cuentas = [
+                { id: 1, nombre: 'AAACaja general' },
+                { id: 23, nombre: 'DaviPlata' }
+            ];
+            const origenNoConc = { id: 26444, cuenta_id: 1, conciliacion_id: null, conciliado_en: null };
+            const destinoConc = { id: 26445, cuenta_id: 23, conciliacion_id: 97, conciliado_en: null };
+
+            const evalParcial = evaluarConciliacionTransferencia(origenNoConc, destinoConc, cuentas);
+            assert.strictEqual(evalParcial.estaConciliada, true);
+            assert.deepStrictEqual(evalParcial.cuentasConciliadas, ['DaviPlata']);
+
+            const evalLibre = evaluarConciliacionTransferencia(origenNoConc, { id: 26484, cuenta_id: 23, conciliacion_id: null }, cuentas);
+            assert.strictEqual(evalLibre.estaConciliada, false);
+            assert.deepStrictEqual(evalLibre.cuentasConciliadas, []);
         });
     });
 });
