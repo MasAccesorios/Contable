@@ -115,12 +115,18 @@ export const TesoreriaData = {
         };
     },
 
+    isCuentaEnTransito(cuenta = {}) {
+        return cuenta?.incluir_en_liquidez === false;
+    },
+
     calcularKpis(cuentas = [], saldos = {}, concCount = 0) {
         let totalConsolidado = 0;
         let totalBancos = 0;
         let bancosCount = 0;
         let totalCajas = 0;
         let cajasCount = 0;
+        let totalEnTransito = 0;
+        let transitoCount = 0;
         let inactivasCount = 0;
         let activasCount = 0;
 
@@ -137,16 +143,22 @@ export const TesoreriaData = {
             const tipoLower = String(c.tipo || '').toLowerCase().trim();
             const nombreLower = String(c.nombre || '').toLowerCase();
             const isCaja = tipoLower === 'caja' || tipoLower === 'efectivo' || nombreLower.includes('caja') || nombreLower.includes('efectivo');
+            const isTransito = this.isCuentaEnTransito(c);
 
             if (isActivo) {
                 activasCount++;
-                totalConsolidado += saldo;
-                if (isCaja) {
-                    totalCajas += saldo;
-                    cajasCount++;
+                if (isTransito) {
+                    totalEnTransito += saldo;
+                    transitoCount++;
                 } else {
-                    totalBancos += saldo;
-                    bancosCount++;
+                    totalConsolidado += saldo;
+                    if (isCaja) {
+                        totalCajas += saldo;
+                        cajasCount++;
+                    } else {
+                        totalBancos += saldo;
+                        bancosCount++;
+                    }
                 }
             } else {
                 inactivasCount++;
@@ -159,11 +171,14 @@ export const TesoreriaData = {
             bancosCount,
             totalCajas,
             cajasCount,
+            totalEnTransito,
+            transitoCount,
             movimientosPorConciliar: Number(concCount) || 0,
             tabCounts: {
                 todas: activasCount,
                 bancos: bancosCount,
                 cajas: cajasCount,
+                transito: transitoCount,
                 inactivas: inactivasCount
             }
         };
@@ -178,12 +193,15 @@ export const TesoreriaData = {
             const tipoLower = String(c.tipo || '').toLowerCase().trim();
             const nombreLower = String(c.nombre || '').toLowerCase();
             const isCaja = tipoLower === 'caja' || tipoLower === 'efectivo' || nombreLower.includes('caja') || nombreLower.includes('efectivo');
+            const isTransito = this.isCuentaEnTransito(c);
 
             // 1. Filtro por Pestaña
             if (tab === 'bancos') {
-                if (!isActivo || isCaja) return false;
+                if (!isActivo || isCaja || isTransito) return false;
             } else if (tab === 'cajas') {
-                if (!isActivo || !isCaja) return false;
+                if (!isActivo || !isCaja || isTransito) return false;
+            } else if (tab === 'transito') {
+                if (!isActivo || !isTransito) return false;
             } else if (tab === 'inactivas') {
                 if (isActivo) return false;
             } else {
@@ -348,6 +366,7 @@ export const TesoreriaData = {
                     'ID': c.id,
                     'Nombre de Cuenta': sanitizeExcel(c.nombre),
                     'Tipo': sanitizeExcel(c.tipo),
+                    'Clasificación': this.isCuentaEnTransito(c) ? 'Mercancía en Tránsito' : 'Liquidez Disponible',
                     'Número': sanitizeExcel(c.numero || c.numero_cuenta || '---'),
                     'Estado': c.estado === 'inactivo' ? 'Inactiva' : 'Activa',
                     'Saldo Actual': saldo

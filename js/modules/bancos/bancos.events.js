@@ -66,6 +66,14 @@ export const TesoreriaEvents = {
             });
         });
 
+        // 4b. Acceso directo a pestaña "En Tránsito" desde tarjeta Saldo Consolidado
+        el.querySelector('#kpi-mercancia-transito-wrap')?.addEventListener('click', () => {
+            const tabTransito = el.querySelector('.payment-tab-btn[data-tab="transito"]');
+            if (tabTransito) {
+                tabTransito.click();
+            }
+        });
+
         // 5. Buscador con Debounce de 300ms
         const inputSearch = el.querySelector('#search-bancos');
         let searchTimeout;
@@ -284,6 +292,7 @@ export const TesoreriaEvents = {
             const nombre = document.getElementById('banco-nombre').value.trim();
             const tipo = document.getElementById('banco-tipo').value.trim();
             const numero_cuenta = document.getElementById('banco-numero-cuenta').value.trim() || null;
+            const esTransito = Boolean(document.getElementById('banco-es-transito')?.checked);
 
             let saldo_inicial = 0;
             try {
@@ -301,6 +310,7 @@ export const TesoreriaEvents = {
                 tipo,
                 numero_cuenta,
                 saldo_inicial,
+                incluir_en_liquidez: !esTransito,
                 estado: 'active'
             });
 
@@ -337,12 +347,14 @@ export const TesoreriaEvents = {
             const nombre = document.getElementById('banco-edit-nombre').value.trim();
             const tipo = document.getElementById('banco-edit-tipo').value.trim();
             const numero_cuenta = document.getElementById('banco-edit-numero-cuenta').value.trim() || null;
+            const esTransito = Boolean(document.getElementById('banco-edit-es-transito')?.checked);
 
             const supabaseClient = await this.getSupabase();
             const { error } = await supabaseClient.from('cuentas_bancarias').update({
                 nombre,
                 tipo,
-                numero_cuenta
+                numero_cuenta,
+                incluir_en_liquidez: !esTransito
             }).eq('id', id);
 
             if (error) {
@@ -399,6 +411,10 @@ export const TesoreriaEvents = {
         document.getElementById('banco-edit-nombre').value = dataset.nombre || '';
         document.getElementById('banco-edit-tipo').value = dataset.tipo || '';
         document.getElementById('banco-edit-numero-cuenta').value = dataset.numero || '';
+        const chkTransito = document.getElementById('banco-edit-es-transito');
+        if (chkTransito) {
+            chkTransito.checked = dataset.incluirLiquidez === 'false';
+        }
 
         const modalEl = document.getElementById('modal-editar-banco');
         if (typeof bootstrap !== 'undefined' && bootstrap.Modal) {

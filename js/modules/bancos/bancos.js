@@ -29,8 +29,10 @@ export const TesoreriaModule = {
             bancosCount: 0,
             totalCajas: 0,
             cajasCount: 0,
+            totalEnTransito: 0,
+            transitoCount: 0,
             movimientosPorConciliar: 0,
-            tabCounts: { todas: 0, bancos: 0, cajas: 0, inactivas: 0 }
+            tabCounts: { todas: 0, bancos: 0, cajas: 0, transito: 0, inactivas: 0 }
         }
     },
 

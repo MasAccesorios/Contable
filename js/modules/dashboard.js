@@ -62,6 +62,10 @@ export const DashboardModule = {
                                     <i class="bi bi-check-circle-fill me-1"></i> Disponible neto
                                 </span>
                             </div>
+                            <div id="kpi-transito-row" class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between gap-1" style="font-size: 11px; display: none !important;">
+                                <span class="text-muted fw-medium"><i class="bi bi-box-seam text-warning me-1"></i>Mercancía en tránsito</span>
+                                <span class="fw-bold tnum text-warning-emphasis" id="kpi-saldo-transito">$ 0</span>
+                            </div>
                         </div>
                     </div>
 
@@ -626,10 +630,22 @@ export const DashboardModule = {
             safeSetText('#kpi-inventario-valorizado', '--');
         });
 
-        // 3. Saldo Total Bancos (Cruzado con estado de cuenta activo)
-        const pBancos = executeRpcWithRetry(supabase, 'get_saldo_total_bancos')
-            .then((data) => {
-                safeSetText('#kpi-saldo-bancos', formatMoney(data || 0));
+        // 3. Saldo Total Bancos (Liquidez disponible) y Mercancía en Tránsito
+        const pBancos = Promise.all([
+            executeRpcWithRetry(supabase, 'get_saldo_total_bancos'),
+            executeRpcWithRetry(supabase, 'get_saldo_mercancia_transito').catch((e) => {
+                console.warn('Error fetching mercancia en transito', e);
+                return 0;
+            })
+        ])
+            .then(([saldoLiquido, saldoTransito]) => {
+                safeSetText('#kpi-saldo-bancos', formatMoney(saldoLiquido || 0));
+                const transitoNum = Number(saldoTransito) || 0;
+                const rowTransito = element.querySelector('#kpi-transito-row');
+                if (rowTransito) {
+                    rowTransito.style.setProperty('display', transitoNum !== 0 ? 'flex' : 'none', 'important');
+                }
+                safeSetText('#kpi-saldo-transito', formatMoney(transitoNum));
             })
             .catch(e => {
                 console.error('Error fetching bancos', e);

@@ -2273,6 +2273,7 @@ $function$;
 CREATE OR REPLACE FUNCTION public.get_saldo_total_bancos()
  RETURNS numeric
  LANGUAGE plpgsql
+ SET search_path TO 'public', 'extensions', 'pg_temp'
 AS $function$
 DECLARE
     v_total NUMERIC := 0;
@@ -2281,7 +2282,27 @@ BEGIN
     INTO v_total
     FROM get_saldos_por_cuenta() s
     JOIN cuentas_bancarias c ON c.id = s.cuenta_id
-    WHERE c.estado IN ('active', 'activo');
+    WHERE c.estado IN ('active', 'activo')
+      AND COALESCE(c.incluir_en_liquidez, true) = true;
+    RETURN v_total;
+END;
+$function$;
+
+
+CREATE OR REPLACE FUNCTION public.get_saldo_mercancia_transito()
+ RETURNS numeric
+ LANGUAGE plpgsql
+ SET search_path TO 'public', 'extensions', 'pg_temp'
+AS $function$
+DECLARE
+    v_total NUMERIC := 0;
+BEGIN
+    SELECT COALESCE(SUM(s.saldo), 0)
+    INTO v_total
+    FROM get_saldos_por_cuenta() s
+    JOIN cuentas_bancarias c ON c.id = s.cuenta_id
+    WHERE c.estado IN ('active', 'activo')
+      AND COALESCE(c.incluir_en_liquidez, true) = false;
     RETURN v_total;
 END;
 $function$;

@@ -220,6 +220,47 @@ describe('Módulo Bancos y Cajas 360° - TDD Test Suite', () => {
             assert.ok(html.includes('modal-editar-banco'), 'Debe preservar modal editar banco');
             assert.ok(html.includes('desde ago 2026'), 'Debe indicar el corte temporal desde ago 2026 en el KPI');
         });
+
+        it('debe excluir cuentas de mercancía en tránsito (incluir_en_liquidez: false) de la liquidez y mostrarlas aparte', () => {
+            const cuentasConTransito = [
+                ...cuentasMock,
+                { id: 9, nombre: 'Transferencias - Binance', tipo: 'cash', numero: 'binance@mail.com', estado: 'active', incluir_en_liquidez: false }
+            ];
+            const saldosConTransito = { ...saldosMock, 9: 22778716 };
+
+            const kpis = TesoreriaData.calcularKpis(cuentasConTransito, saldosConTransito, 5);
+
+            // Liquidez consolidada NO debe incluir los 22,778,716 de Binance
+            assert.strictEqual(kpis.totalConsolidado, 10800000);
+            assert.strictEqual(kpis.totalBancos, 9500000);
+            assert.strictEqual(kpis.bancosCount, 5);
+            assert.strictEqual(kpis.totalCajas, 1300000);
+            assert.strictEqual(kpis.cajasCount, 2);
+
+            // Mercancía en tránsito sí debe reflejar los 22,778,716
+            assert.strictEqual(kpis.totalEnTransito, 22778716);
+            assert.strictEqual(kpis.transitoCount, 1);
+            assert.strictEqual(kpis.tabCounts.transito, 1);
+            assert.strictEqual(kpis.tabCounts.todas, 8);
+
+            // Filtros por pestaña
+            const soloTransito = TesoreriaData.filtrarCuentas(cuentasConTransito, 'transito', '');
+            assert.strictEqual(soloTransito.length, 1);
+            assert.strictEqual(soloTransito[0].id, 9);
+
+            const soloBancos = TesoreriaData.filtrarCuentas(cuentasConTransito, 'bancos', '');
+            assert.strictEqual(soloBancos.length, 5);
+            assert.ok(soloBancos.every(c => c.id !== 9));
+
+            // Render HTML del KPI con liquidez y mercancía en tránsito debajo
+            const html = TesoreriaTemplates.renderLayout({ currentTab: 'todas', currentView: 'lista', kpis });
+            assert.ok(html.includes('$ 10.800.000'), 'Debe mostrar la liquidez real en Saldo Consolidado');
+            assert.ok(html.includes('Mercancía en tránsito'), 'Debe incluir la etiqueta Mercancía en tránsito');
+            assert.ok(html.includes('$ 22.778.716'), 'Debe mostrar el saldo de mercancía en tránsito debajo');
+            assert.ok(html.includes('data-tab="transito"'), 'Debe incluir la pestaña En Tránsito');
+            assert.ok(html.includes('banco-es-transito'), 'Debe incluir switch en modal agregar');
+            assert.ok(html.includes('banco-edit-es-transito'), 'Debe incluir switch en modal editar');
+        });
     });
     // =========================================================================
     // 5. Pruebas de Seguridad y Sanitización (ECC Security Reviewer)

@@ -24,10 +24,13 @@ export const TesoreriaTemplates = {
             bancosCount: 0,
             totalCajas: 0,
             cajasCount: 0,
+            totalEnTransito: 0,
+            transitoCount: 0,
             movimientosPorConciliar: 0,
-            tabCounts: { todas: 0, bancos: 0, cajas: 0, inactivas: 0 }
+            tabCounts: { todas: 0, bancos: 0, cajas: 0, transito: 0, inactivas: 0 }
         };
-        const counts = kpis.tabCounts || { todas: 0, bancos: 0, cajas: 0, inactivas: 0 };
+        const counts = kpis.tabCounts || { todas: 0, bancos: 0, cajas: 0, transito: 0, inactivas: 0 };
+        const mostrarTransito = (Number(kpis.totalEnTransito) || 0) !== 0 || (Number(kpis.transitoCount) || 0) > 0;
         const currentTab = state.currentTab || 'todas';
         const currentView = state.currentView || 'lista';
 
@@ -99,7 +102,15 @@ export const TesoreriaTemplates = {
                                 ${this.formatMoney(kpis.totalConsolidado)}
                             </div>
                             <div class="mt-2 text-muted" style="font-size: 11px;">
-                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill fw-bold px-2 py-0">En vivo</span> Liquidez neta total
+                                <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill fw-bold px-2 py-0">En vivo</span> Liquidez disponible
+                            </div>
+                            <div id="kpi-mercancia-transito-wrap" class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between gap-1" style="font-size: 11.5px; cursor: pointer; ${mostrarTransito ? '' : 'display: none !important;'}" title="Ver cuentas de mercancía en tránsito">
+                                <span class="text-muted fw-medium d-flex align-items-center gap-1">
+                                    <i class="bi bi-box-seam text-warning"></i> Mercancía en tránsito
+                                </span>
+                                <span class="fw-bold tnum text-warning-emphasis" id="kpi-mercancia-transito">
+                                    ${this.formatMoney(kpis.totalEnTransito || 0)}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -224,6 +235,9 @@ export const TesoreriaTemplates = {
                                 </button>
                                 <button type="button" class="payment-tab-btn ${currentTab === 'cajas' ? 'active' : ''}" data-tab="cajas">
                                     <i class="bi bi-cash me-1"></i> Cajas / Efectivo <span class="payment-tab-badge" id="tab-count-cajas">${counts.cajas}</span>
+                                </button>
+                                <button type="button" class="payment-tab-btn ${currentTab === 'transito' ? 'active' : ''}" data-tab="transito">
+                                    <i class="bi bi-box-seam me-1"></i> En Tránsito <span class="payment-tab-badge" id="tab-count-transito">${counts.transito || 0}</span>
                                 </button>
                                 <button type="button" class="payment-tab-btn ${currentTab === 'inactivas' ? 'active' : ''}" data-tab="inactivas">
                                     Inactivas <span class="payment-tab-badge" id="tab-count-inactivas">${counts.inactivas}</span>
@@ -367,9 +381,16 @@ export const TesoreriaTemplates = {
                                         <label class="form-label text-muted small fw-semibold">Número de cuenta (Opcional)</label>
                                         <input type="text" class="form-control" id="banco-numero-cuenta" placeholder="Ej. **** 1234">
                                     </div>
-                                    <div class="mb-4">
+                                    <div class="mb-3">
                                         <label class="form-label text-muted small fw-semibold">Saldo inicial</label>
                                         <input type="text" class="form-control fw-bold fs-5" id="banco-saldo-inicial" placeholder="$ 0">
+                                    </div>
+                                    <div class="form-check form-switch mb-4 p-2 ps-5 rounded-3 border bg-light bg-opacity-50">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="banco-es-transito">
+                                        <label class="form-check-label small fw-semibold text-dark" for="banco-es-transito">
+                                            Mercancía en tránsito / Anticipos
+                                            <span class="d-block text-muted fw-normal" style="font-size: 11px;">No suma al saldo de liquidez disponible (ej. giros a China).</span>
+                                        </label>
                                     </div>
                                     <div class="d-flex gap-2 justify-content-end">
                                         <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Cancelar</button>
@@ -400,9 +421,16 @@ export const TesoreriaTemplates = {
                                         <label class="form-label text-muted small fw-semibold">Tipo *</label>
                                         <input type="text" class="form-control" id="banco-edit-tipo" placeholder="Ej. Banco, Efectivo, Nequi..." required>
                                     </div>
-                                    <div class="mb-4">
+                                    <div class="mb-3">
                                         <label class="form-label text-muted small fw-semibold">Número de cuenta (Opcional)</label>
                                         <input type="text" class="form-control" id="banco-edit-numero-cuenta" placeholder="Ej. **** 1234">
+                                    </div>
+                                    <div class="form-check form-switch mb-4 p-2 ps-5 rounded-3 border bg-light bg-opacity-50">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="banco-edit-es-transito">
+                                        <label class="form-check-label small fw-semibold text-dark" for="banco-edit-es-transito">
+                                            Mercancía en tránsito / Anticipos
+                                            <span class="d-block text-muted fw-normal" style="font-size: 11px;">No suma al saldo de liquidez disponible (ej. giros a China).</span>
+                                        </label>
                                     </div>
                                     <div class="d-flex gap-2 justify-content-end">
                                         <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Cancelar</button>
@@ -424,11 +452,15 @@ export const TesoreriaTemplates = {
             bancosCount: 0,
             totalCajas: 0,
             cajasCount: 0,
+            totalEnTransito: 0,
+            transitoCount: 0,
             movimientosPorConciliar: 0,
-            tabCounts: { todas: 0, bancos: 0, cajas: 0, inactivas: 0 }
+            tabCounts: { todas: 0, bancos: 0, cajas: 0, transito: 0, inactivas: 0 }
         };
 
         const elSaldoTotal = this.element?.querySelector('#kpi-saldo-total');
+        const elTransitoWrap = this.element?.querySelector('#kpi-mercancia-transito-wrap');
+        const elTransitoVal = this.element?.querySelector('#kpi-mercancia-transito');
         const elTotalBancos = this.element?.querySelector('#kpi-total-bancos');
         const elBancosSub = this.element?.querySelector('#kpi-bancos-activos-sub');
         const elTotalCajas = this.element?.querySelector('#kpi-total-cajas');
@@ -436,6 +468,11 @@ export const TesoreriaTemplates = {
         const elPorConciliar = this.element?.querySelector('#kpi-por-conciliar');
 
         if (elSaldoTotal) elSaldoTotal.textContent = this.formatMoney(kpis.totalConsolidado);
+        const mostrarTransito = (Number(kpis.totalEnTransito) || 0) !== 0 || (Number(kpis.transitoCount) || 0) > 0;
+        if (elTransitoWrap) {
+            elTransitoWrap.style.setProperty('display', mostrarTransito ? 'flex' : 'none', 'important');
+        }
+        if (elTransitoVal) elTransitoVal.textContent = this.formatMoney(kpis.totalEnTransito || 0);
         if (elTotalBancos) elTotalBancos.textContent = this.formatMoney(kpis.totalBancos);
         if (elBancosSub) elBancosSub.innerHTML = `<strong>${kpis.bancosCount}</strong> cuentas bancarias activas`;
         if (elTotalCajas) elTotalCajas.textContent = this.formatMoney(kpis.totalCajas);
@@ -447,11 +484,13 @@ export const TesoreriaTemplates = {
         const tabTodas = this.element?.querySelector('#tab-count-todas');
         const tabBancos = this.element?.querySelector('#tab-count-bancos');
         const tabCajas = this.element?.querySelector('#tab-count-cajas');
+        const tabTransito = this.element?.querySelector('#tab-count-transito');
         const tabInactivas = this.element?.querySelector('#tab-count-inactivas');
 
         if (tabTodas) tabTodas.textContent = counts.todas || 0;
         if (tabBancos) tabBancos.textContent = counts.bancos || 0;
         if (tabCajas) tabCajas.textContent = counts.cajas || 0;
+        if (tabTransito) tabTransito.textContent = counts.transito || 0;
         if (tabInactivas) tabInactivas.textContent = counts.inactivas || 0;
     },
 
@@ -505,6 +544,7 @@ export const TesoreriaTemplates = {
             const tipoLower = String(c.tipo || '').toLowerCase().trim();
             const nombreLower = String(c.nombre || '').toLowerCase();
             const isEfectivo = tipoLower === 'caja' || tipoLower === 'efectivo' || nombreLower.includes('caja') || nombreLower.includes('efectivo');
+            const isTransito = c.incluir_en_liquidez === false;
             const isInactive = c.estado === 'inactivo' || c.estado === 'inactive';
             const isActivo = !isInactive;
             const avatar = this.getBankAvatar(c);
@@ -513,7 +553,10 @@ export const TesoreriaTemplates = {
                 ? '<span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill fw-medium" style="font-size: 11px; padding: 3px 8px;">Activa</span>' 
                 : '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill fw-medium" style="font-size: 11px; padding: 3px 8px;">Inactiva</span>';
 
-            const tipoBadgeClass = isEfectivo ? 'bg-success-subtle text-success border-success-subtle' : 'bg-primary-subtle text-primary border-primary-subtle';
+            const tipoBadgeClass = isTransito
+                ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle'
+                : (isEfectivo ? 'bg-success-subtle text-success border-success-subtle' : 'bg-primary-subtle text-primary border-primary-subtle');
+            const tipoLabel = isTransito ? 'En tránsito' : (c.tipo || 'Banco');
             const actionBtnIcon = isActivo ? 'bi-pause-circle' : 'bi-play-circle';
             const actionBtnColor = isActivo ? 'text-danger' : 'text-success';
             const actionBtnTitle = isActivo ? 'Desactivar cuenta' : 'Activar cuenta';
@@ -540,7 +583,7 @@ export const TesoreriaTemplates = {
                     <!-- Columna 2: Tipo -->
                     <td class="py-3">
                         <span class="badge ${tipoBadgeClass} border rounded-pill fw-medium" style="font-size: 11px; padding: 4px 9px;">
-                            ${escapeHtml(c.tipo || 'Banco')}
+                            ${isTransito ? '<i class="bi bi-box-seam me-1"></i>' : ''}${escapeHtml(tipoLabel)}
                         </span>
                     </td>
 
@@ -579,7 +622,7 @@ export const TesoreriaTemplates = {
                                 <ul class="dropdown-menu dropdown-menu-end shadow border" style="font-size: 13px; border-radius: 8px;">
                                     <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 btn-menu-inspect-banco" href="javascript:void(0)" data-id="${c.id}"><i class="bi bi-layout-sidebar-inset-reverse text-primary"></i> Inspección 360°</a></li>
                                     <li><a class="dropdown-item py-2 d-flex align-items-center gap-2" href="#/bancos/detalle?banco_id=${c.id}"><i class="bi bi-receipt text-secondary"></i> Ver Historial Completo</a></li>
-                                    <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 btn-editar-cuenta" href="javascript:void(0)" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-tipo="${c.tipo}" data-numero="${c.numero || ''}"><i class="bi bi-pencil text-secondary"></i> Editar</a></li>
+                                    <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 btn-editar-cuenta" href="javascript:void(0)" data-id="${c.id}" data-nombre="${escapeHtml(c.nombre)}" data-tipo="${escapeHtml(c.tipo || '')}" data-numero="${escapeHtml(c.numero || '')}" data-incluir-liquidez="${isTransito ? 'false' : 'true'}"><i class="bi bi-pencil text-secondary"></i> Editar</a></li>
                                     <li><hr class="dropdown-divider my-1"></li>
                                     <li><a class="dropdown-item py-2 d-flex align-items-center gap-2 ${actionBtnColor} btn-toggle-estado" href="javascript:void(0)" data-id="${c.id}" data-estado="${escapeHtml(c.estado || 'activo')}"><i class="bi ${actionBtnIcon}"></i> ${actionBtnTitle}</a></li>
                                 </ul>
@@ -639,6 +682,7 @@ export const TesoreriaTemplates = {
         const tipoLower = String(cuenta.tipo || '').toLowerCase().trim();
         const nombreLower = String(cuenta.nombre || '').toLowerCase();
         const isEfectivo = tipoLower === 'caja' || tipoLower === 'efectivo' || nombreLower.includes('caja') || nombreLower.includes('efectivo');
+        const isTransito = cuenta.incluir_en_liquidez === false;
 
         let movsHtml = '';
         if (!movimientos || movimientos.length === 0) {
@@ -689,8 +733,8 @@ export const TesoreriaTemplates = {
                         </div>
                         <div>
                             <h5 class="fw-bold text-dark mb-0" style="font-size: 16px;">${escapeHtml(cuenta.nombre)}</h5>
-                            <span class="badge ${isEfectivo ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary'} border rounded-pill mt-1" style="font-size: 11px;">
-                                ${escapeHtml(cuenta.tipo || 'Banco')} ${cuenta.numero ? '· ' + escapeHtml(cuenta.numero) : ''}
+                            <span class="badge ${isTransito ? 'bg-warning-subtle text-warning-emphasis border-warning-subtle' : (isEfectivo ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary')} border rounded-pill mt-1" style="font-size: 11px;">
+                                ${isTransito ? '<i class="bi bi-box-seam me-1"></i>Mercancía en tránsito' : escapeHtml(cuenta.tipo || 'Banco')} ${cuenta.numero ? '· ' + escapeHtml(cuenta.numero) : ''}
                             </span>
                         </div>
                     </div>
@@ -815,7 +859,7 @@ export const TesoreriaTemplates = {
         // 2. Gráfico Donut de Concentración de Saldo por Cuenta
         if (canvasDonas) {
             const ctxDonut = canvasDonas.getContext('2d');
-            const cuentasActivas = (this.state.todasLasCuentas || []).filter(c => c.estado !== 'inactivo' && c.estado !== 'inactive');
+            const cuentasActivas = (this.state.todasLasCuentas || []).filter(c => c.estado !== 'inactivo' && c.estado !== 'inactive' && c.incluir_en_liquidez !== false);
             const topCuentas = cuentasActivas
                 .map(c => ({
                     nombre: c.nombre,

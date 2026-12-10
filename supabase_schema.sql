@@ -100,7 +100,8 @@ CREATE TABLE cuentas_bancarias (
     saldo_inicial numeric(15,2) DEFAULT 0,
     estado varchar(50) DEFAULT 'active',
     created_at timestamptz DEFAULT CURRENT_TIMESTAMP,
-    numero_cuenta varchar(100)
+    numero_cuenta varchar(100),
+    incluir_en_liquidez boolean NOT NULL DEFAULT true
 );
 
 CREATE TABLE cuentas_cobro (
