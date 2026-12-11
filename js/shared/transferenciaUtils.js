@@ -77,3 +77,44 @@ export function evaluarConciliacionTransferencia(origen, destino, cuentas = []) 
         cuentasConciliadas
     };
 }
+
+export function getBankAvatarTransfer(cuenta = {}) {
+    const nombre = String(cuenta?.nombre || '').trim();
+    const tipo = String(cuenta?.tipo || '').toLowerCase();
+    const nombreLower = nombre.toLowerCase();
+
+    if (nombreLower.includes('bancolombia')) {
+        return { initials: 'BC', brand: 'Bancolombia', icon: 'bi-bank', bg: '#fef3c7', color: '#d97706' };
+    }
+    if (nombreLower.includes('daviplata')) {
+        return { initials: 'DP', brand: 'DaviPlata', icon: 'bi-phone', bg: '#fee2e2', color: '#dc2626' };
+    }
+    if (nombreLower.includes('davivienda')) {
+        return { initials: 'DV', brand: 'Davivienda', icon: 'bi-bank', bg: '#fee2e2', color: '#dc2626' };
+    }
+    if (nombreLower.includes('nu bank') || nombreLower.startsWith('nu ') || nombreLower === 'nu') {
+        return { initials: 'NU', brand: 'Nu', icon: 'bi-credit-card-2-front', bg: '#f3e8ff', color: '#7e22ce' };
+    }
+    if (nombreLower.includes('nequi')) {
+        return { initials: 'NQ', brand: 'Nequi', icon: 'bi-phone', bg: '#fdf2f8', color: '#db2777' };
+    }
+    if (nombreLower.includes('binance') || nombreLower.includes('crypto')) {
+        return { initials: 'BN', brand: 'Binance', icon: 'bi-currency-bitcoin', bg: '#fef9c3', color: '#ca8a04' };
+    }
+    if (tipo === 'caja' || tipo === 'efectivo' || nombreLower.includes('caja') || nombreLower.includes('efectivo')) {
+        return { initials: 'CJ', brand: 'Efectivo', icon: 'bi-cash-stack', bg: '#ecfdf5', color: '#059669' };
+    }
+
+    const parts = nombre.split(/\s+/).filter(Boolean);
+    let initials = parts[0] ? parts[0].substring(0, 2).toUpperCase() : 'BK';
+    if (parts.length > 1 && parts[1][0]) {
+        initials = (parts[0][0] + parts[1][0]).toUpperCase();
+    }
+    return { initials, brand: nombre || 'Banco', icon: 'bi-bank2', bg: '#eff6ff', color: '#2563eb' };
+}
+
+export function formatFechaTransfer(fechaStr) {
+    if (!fechaStr) return '---';
+    const partes = String(fechaStr).split('T')[0].split('-');
+    return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : String(fechaStr);
+}
