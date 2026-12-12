@@ -2441,6 +2441,146 @@ END;
 $function$;
 
 
+CREATE OR REPLACE FUNCTION public.eliminar_ajuste_inventario(p_ajuste_id bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+AS $function$
+DECLARE
+    v_ajuste record;
+    v_origen text;
+    v_lote record;
+    v_mov record;
+    v_qty_reponer numeric;
+    v_reversado_mov boolean := false;
+    v_detalle jsonb;
+    v_prod_id bigint;
+    v_costo_fallback numeric;
+BEGIN
+    SELECT * INTO v_ajuste
+    FROM ajustes_inventario
+    WHERE id = p_ajuste_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Ajuste de inventario no encontrado (id: %)', p_ajuste_id;
+    END IF;
+
+    v_origen := 'ajuste:' || v_ajuste.numero;
+
+    -- 1. Reversar lotes creados por incrementos de este ajuste
+    FOR v_lote IN
+        SELECT * FROM lotes_fifo
+        WHERE origen_movimiento = v_origen
+        FOR UPDATE
+    LOOP
+        IF v_lote.cantidad_actual < v_lote.cantidad_inicial THEN
+            RAISE EXCEPTION 'No se puede eliminar el ajuste #% porque parte de las unidades ingresadas ya fueron vendidas o consumidas (Lote ID %).', v_ajuste.numero, v_lote.id;
+        END IF;
+
+        DELETE FROM lotes_fifo WHERE id = v_lote.id;
+    END LOOP;
+
+    -- 2. Reversar disminuciones registradas en lotes_fifo_movimientos
+    FOR v_mov IN
+        SELECT * FROM lotes_fifo_movimientos
+        WHERE origen_documento = v_origen
+          AND tipo_operacion = 'salida'
+          AND diferencia < 0
+        ORDER BY id DESC
+    LOOP
+        v_reversado_mov := true;
+        v_qty_reponer := ABS(v_mov.diferencia);
+
+        SELECT * INTO v_lote
+        FROM lotes_fifo
+        WHERE id = v_mov.lote_id
+        FOR UPDATE;
+
+        IF FOUND THEN
+            PERFORM set_config('kardex.tipo', 'anulacion_ajuste', true);
+            PERFORM set_config('kardex.origen', 'anulacion_ajuste:' || v_ajuste.numero, true);
+            UPDATE lotes_fifo
+            SET cantidad_actual = cantidad_actual + v_qty_reponer
+            WHERE id = v_lote.id;
+            PERFORM set_config('kardex.tipo', '', true);
+            PERFORM set_config('kardex.origen', '', true);
+        ELSE
+            SELECT COALESCE(costo_base, 0) INTO v_costo_fallback
+            FROM productos WHERE id = v_mov.producto_id;
+
+            INSERT INTO lotes_fifo (
+                producto_id, cantidad_inicial, cantidad_actual, costo_unitario,
+                fecha_ingreso, referencia, origen_movimiento
+            ) VALUES (
+                v_mov.producto_id,
+                v_qty_reponer,
+                v_qty_reponer,
+                COALESCE(v_costo_fallback, 0),
+                CURRENT_DATE,
+                'Anulación Ajuste #' || v_ajuste.numero,
+                'anulacion_ajuste:' || v_ajuste.numero
+            );
+        END IF;
+    END LOOP;
+
+    -- Fallback para ajustes sin trazabilidad en lotes_fifo_movimientos
+    IF NOT v_reversado_mov AND v_ajuste.detalles IS NOT NULL AND jsonb_typeof(v_ajuste.detalles) = 'array' THEN
+        FOR v_detalle IN SELECT * FROM jsonb_array_elements(v_ajuste.detalles)
+        LOOP
+            IF v_detalle->>'tipo' = 'disminucion' THEN
+                v_prod_id := COALESCE((v_detalle->>'producto_id')::bigint, (v_detalle->>'productoId')::bigint);
+                v_qty_reponer := COALESCE((v_detalle->>'cantidad')::numeric, 0);
+                IF v_prod_id IS NOT NULL AND v_qty_reponer > 0 THEN
+                    SELECT * INTO v_lote
+                    FROM lotes_fifo
+                    WHERE producto_id = v_prod_id
+                    ORDER BY fecha_ingreso DESC, id DESC
+                    LIMIT 1
+                    FOR UPDATE;
+
+                    IF FOUND THEN
+                        PERFORM set_config('kardex.tipo', 'anulacion_ajuste', true);
+                        PERFORM set_config('kardex.origen', 'anulacion_ajuste:' || v_ajuste.numero, true);
+                        UPDATE lotes_fifo
+                        SET cantidad_actual = cantidad_actual + v_qty_reponer
+                        WHERE id = v_lote.id;
+                        PERFORM set_config('kardex.tipo', '', true);
+                        PERFORM set_config('kardex.origen', '', true);
+                    ELSE
+                        SELECT COALESCE(costo_base, 0) INTO v_costo_fallback
+                        FROM productos WHERE id = v_prod_id;
+
+                        INSERT INTO lotes_fifo (
+                            producto_id, cantidad_inicial, cantidad_actual, costo_unitario,
+                            fecha_ingreso, referencia, origen_movimiento
+                        ) VALUES (
+                            v_prod_id,
+                            v_qty_reponer,
+                            v_qty_reponer,
+                            COALESCE(v_costo_fallback, 0),
+                            CURRENT_DATE,
+                            'Anulación Ajuste #' || v_ajuste.numero,
+                            'anulacion_ajuste:' || v_ajuste.numero
+                        );
+                    END IF;
+                END IF;
+            END IF;
+        END LOOP;
+    END IF;
+
+    -- 3. Eliminar cabecera del ajuste
+    DELETE FROM ajustes_inventario WHERE id = p_ajuste_id;
+
+    RETURN jsonb_build_object(
+        'success', true,
+        'id', p_ajuste_id,
+        'numero', v_ajuste.numero
+    );
+END;
+$function$;
+
+
 CREATE OR REPLACE FUNCTION public.guardar_conciliacion_bancaria(p_id bigint, p_banco_id bigint, p_fecha_desde date, p_fecha_hasta date, p_saldo_bancario numeric, p_saldo_sistema numeric, p_diferencia numeric, p_movimientos_conciliados bigint[])
  RETURNS bigint
  LANGUAGE plpgsql

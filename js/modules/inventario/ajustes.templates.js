@@ -301,6 +301,9 @@ export const AjustesTemplates = {
                             <button class="btn btn-sm btn-light border text-secondary shadow-2xs" onclick="window.location.hash='#/inventario/ajustes/ver/${encodeURIComponent(a.id)}'" title="Ver comprobante completo" style="border-radius: 6px; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
                                 <i class="bi bi-eye"></i>
                             </button>
+                            <button class="btn btn-sm btn-outline-danger btn-eliminar-ajuste shadow-2xs" data-id="${escapeHtml(a.id)}" data-numero="${escapeHtml(a.numero)}" title="Anular y eliminar ajuste" style="border-radius: 6px; width: 32px; height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center;">
+                                <i class="bi bi-trash"></i>
+                            </button>
                         </div>
                     </td>
                 </tr>
@@ -473,9 +476,14 @@ export const AjustesTemplates = {
                 <button type="button" class="btn btn-light border btn-sm px-3 fw-medium btn-close-drawer">
                     Cerrar
                 </button>
-                <button type="button" class="btn btn-primary btn-sm px-3 fw-medium" onclick="window.location.hash='#/inventario/ajustes/ver/${encodeURIComponent(ajuste.id)}'">
-                    <i class="bi bi-file-earmark-text me-1"></i> Ver Comprobante Completo
-                </button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-danger btn-sm px-3 fw-medium btn-eliminar-ajuste-drawer" data-id="${escapeHtml(ajuste.id)}" data-numero="${escapeHtml(ajuste.numero)}">
+                        <i class="bi bi-trash me-1"></i> Anular / Eliminar
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm px-3 fw-medium" onclick="window.location.hash='#/inventario/ajustes/ver/${encodeURIComponent(ajuste.id)}'">
+                        <i class="bi bi-file-earmark-text me-1"></i> Ver Comprobante Completo
+                    </button>
+                </div>
             </div>
         `;
     },

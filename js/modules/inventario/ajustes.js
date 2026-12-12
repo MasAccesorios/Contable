@@ -252,7 +252,13 @@ export const AjustesInventarioModule = {
                                 <i class="bi bi-save me-2"></i>Guardar Ajuste
                             </button>
                         </div>
-                        ` : ''}
+                        ` : (id ? `
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-outline-danger px-3 shadow-xs" id="btn-eliminar-ajuste-form" style="border-radius: 8px; font-weight: 500;">
+                                <i class="bi bi-trash me-2"></i>Anular / Eliminar
+                            </button>
+                        </div>
+                        ` : '')}
                     </div>
 
                     <!-- KPI CARDS DE IMPACTO EN TIEMPO REAL (ESTILO CUENTAS DE COBRO) -->
@@ -856,6 +862,30 @@ export const AjustesInventarioModule = {
                         setSavingState(false);
                     }
                 });
+            } else if (id) {
+                const btnEliminarForm = element.querySelector('#btn-eliminar-ajuste-form');
+                if (btnEliminarForm) {
+                    btnEliminarForm.addEventListener('click', async () => {
+                        const labelNum = ajuste.numero ? `#${ajuste.numero}` : '';
+                        const confirmed = typeof confirm === 'function'
+                            ? confirm(`¿Está seguro de anular y eliminar el Ajuste ${labelNum}?\n\nEsta acción revertirá los movimientos de inventario y lotes FIFO asociados.`)
+                            : true;
+                        if (!confirmed) return;
+
+                        btnEliminarForm.disabled = true;
+                        btnEliminarForm.innerHTML = `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Eliminando...`;
+                        try {
+                            await this.data.eliminarAjuste(id);
+                            CoreActions.showSuccessModal(`Ajuste ${labelNum} anulado y eliminado correctamente.`);
+                            window.location.hash = '#/inventario/ajustes';
+                        } catch (err) {
+                            console.error("[AjustesInventarioModule] Error eliminando ajuste:", err);
+                            CoreActions.showErrorModal(err.message || "No se pudo eliminar el ajuste.");
+                            btnEliminarForm.disabled = false;
+                            btnEliminarForm.innerHTML = `<i class="bi bi-trash me-2"></i>Anular / Eliminar`;
+                        }
+                    });
+                }
             }
 
         } catch (e) {

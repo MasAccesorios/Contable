@@ -58,6 +58,21 @@ export const AjustesData = {
         return (data || []).map(a => this.decorarAjuste(a));
     },
 
+    async eliminarAjuste(ajusteId) {
+        const client = await this.getSupabase();
+        if (!client) throw new Error('No hay conexión con la base de datos.');
+
+        const numericId = parseInt(ajusteId, 10);
+        if (isNaN(numericId)) throw new Error('Identificador de ajuste inválido.');
+
+        const { data, error } = await client.rpc('eliminar_ajuste_inventario', {
+            p_ajuste_id: numericId
+        });
+
+        if (error) throw new Error(error.message || 'No se pudo eliminar el ajuste de inventario.');
+        return data;
+    },
+
     decorarAjuste(raw) {
         if (!raw) return null;
 

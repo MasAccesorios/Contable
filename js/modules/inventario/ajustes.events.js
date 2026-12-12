@@ -115,6 +115,16 @@ export const AjustesEvents = {
             });
         });
 
+        // Clic en botón eliminar/anular ajuste en tabla
+        el.querySelectorAll('.btn-eliminar-ajuste').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.id;
+                const numero = btn.dataset.numero;
+                if (id) await this.handleEliminarAjuste(module, id, numero, btn);
+            });
+        });
+
         // Botón de resetear filtros cuando la búsqueda está vacía
         el.querySelector('#btn-reset-filters')?.addEventListener('click', () => {
             const searchInput = el.querySelector('#search-ajustes');
@@ -158,6 +168,49 @@ export const AjustesEvents = {
             drawerContainer.querySelectorAll('.btn-close-drawer').forEach(b => {
                 b.addEventListener('click', () => this.cerrarDrawer(module));
             });
+
+            // Vincular botón eliminar dentro del drawer
+            drawerContainer.querySelectorAll('.btn-eliminar-ajuste-drawer').forEach(b => {
+                b.addEventListener('click', async () => {
+                    const id = b.dataset.id;
+                    const numero = b.dataset.numero;
+                    if (id) await this.handleEliminarAjuste(module, id, numero, b);
+                });
+            });
+        }
+    },
+
+    async handleEliminarAjuste(module, id, numero, btn) {
+        const labelNum = numero ? `#${numero}` : '';
+        const confirmed = typeof confirm === 'function'
+            ? confirm(`¿Está seguro de anular y eliminar el Ajuste ${labelNum}?\n\nEsta acción revertirá los movimientos de inventario y lotes FIFO asociados.`)
+            : true;
+        if (!confirmed) return;
+
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>`;
+        }
+
+        try {
+            const { CoreActions } = await import('../../shared/crud.js');
+            await module.data.eliminarAjuste(id);
+            if (module.state.isDrawerOpen) this.cerrarDrawer(module);
+            CoreActions.showSuccessModal(`Ajuste ${labelNum} anulado y eliminado correctamente.`);
+            await module.cargarDatos();
+        } catch (err) {
+            console.error('[AjustesEvents] Error eliminando ajuste:', err);
+            try {
+                const { CoreActions } = await import('../../shared/crud.js');
+                CoreActions.showErrorModal(err.message || 'No se pudo eliminar el ajuste de inventario.');
+            } catch (_) {
+                if (typeof alert === 'function') alert(err.message || 'No se pudo eliminar el ajuste de inventario.');
+            }
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
         }
     },
 

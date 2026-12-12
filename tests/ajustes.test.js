@@ -857,4 +857,55 @@ describe('Módulo Ajustes de Inventario 360° - TDD Test Suite', () => {
             assert.ok(csv.includes('"-5"'));
         });
     });
+
+    // =========================================================================
+    // 10. Eliminación y Reversión FIFO (eliminarAjuste + botones UI)
+    // =========================================================================
+    describe('Eliminación / Anulación de Ajustes', () => {
+        it('AjustesData.eliminarAjuste debe rechazar IDs inválidos y llamar al RPC eliminar_ajuste_inventario', async () => {
+            let calledRpc = null;
+            let calledParams = null;
+            const prevSupabase = AjustesData._supabase;
+
+            AjustesData.setSupabase({
+                rpc: async (fnName, params) => {
+                    calledRpc = fnName;
+                    calledParams = params;
+                    return { data: { success: true, id: params.p_ajuste_id, numero: 21 }, error: null };
+                }
+            });
+
+            try {
+                await assert.rejects(
+                    () => AjustesData.eliminarAjuste('no-numerico'),
+                    /inválido/i
+                );
+
+                const res = await AjustesData.eliminarAjuste('21');
+                assert.strictEqual(calledRpc, 'eliminar_ajuste_inventario');
+                assert.deepStrictEqual(calledParams, { p_ajuste_id: 21 });
+                assert.strictEqual(res.success, true);
+            } finally {
+                AjustesData._supabase = prevSupabase;
+            }
+        });
+
+        it('renderGrid y renderDrawerContent deben incluir los botones de anular/eliminar', () => {
+            const ajuste = AjustesData.decorarAjuste({
+                id: 99,
+                numero: 21,
+                fecha: '2026-12-12',
+                observaciones: 'Ajuste de prueba',
+                detalles: [{ producto_id: 1, nombre: 'Producto A', tipo: 'disminucion', cantidad: 2 }]
+            });
+
+            const gridHtml = AjustesTemplates.renderGrid([ajuste], { totalItems: 1 });
+            assert.ok(gridHtml.includes('btn-eliminar-ajuste'));
+            assert.ok(gridHtml.includes('data-id="99"'));
+
+            const drawerHtml = AjustesTemplates.renderDrawerContent(ajuste);
+            assert.ok(drawerHtml.includes('btn-eliminar-ajuste-drawer'));
+            assert.ok(drawerHtml.includes('Anular / Eliminar'));
+        });
+    });
 });
