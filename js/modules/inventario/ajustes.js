@@ -1,7 +1,7 @@
 // js/modules/inventario/ajustes.js
 // Módulo de Ajustes de Inventario 360° (Orquestador Principal y Formulario Transaccional)
 
-import { escapeHtml } from '../../shared/formatters.js';
+import { escapeHtml, parseCurrencyValue, applyCurrencyFormatting } from '../../shared/formatters.js';
 import { AjustesData } from './ajustes.data.js';
 import { AjustesTemplates } from './ajustes.templates.js';
 import { AjustesEvents } from './ajustes.events.js';
@@ -216,52 +216,158 @@ export const AjustesInventarioModule = {
             const productos = await DB.getAll('productos');
             const detallesRender = (ajuste.detalles && ajuste.detalles.length > 0) ? ajuste.detalles : [{}];
 
+            const headerHtml = CoreActions.renderDocumentHeader('inventario/ajustes', 'Volver a Ajustes de Inventario');
+            const tipoBadgeComprobante = isViewOnly
+                ? `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-3 py-1 fw-semibold" style="font-size: 11px;"><i class="bi bi-eye me-1"></i>Solo lectura</span>`
+                : `<span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-1 fw-semibold" style="font-size: 11px;"><i class="bi bi-boxes me-1"></i>Control FIFO</span>`;
+
             element.innerHTML = `
-                <div class="dash-layout p-4" style="max-width: 1100px; margin: 0 auto; font-family: 'Inter', system-ui, sans-serif;">
-                    <div class="d-flex align-items-center mb-4 gap-3">
-                        <button class="btn btn-light bg-white border text-secondary rounded-circle" style="width: 38px; height: 38px; display: flex; align-items: center; justify-content: center;" onclick="window.location.hash='#/inventario/ajustes'" title="Volver a lista">
-                            <i class="bi bi-arrow-left fs-5"></i>
-                        </button>
-                        <div>
-                            <h2 class="h3 fw-bold mb-0" style="color: var(--text-main); letter-spacing: -0.5px;">${id ? (isViewOnly ? 'Ver Ajuste de Inventario' : 'Editar Ajuste de Inventario') : 'Nuevo Ajuste de Inventario'}</h2>
-                            <p class="text-muted mb-0" style="font-size: 13px;">Registra incrementos por sobrantes o mermas con afectación de lotes FIFO.</p>
+                <div class="dash-layout p-4" style="max-width: 1200px; margin: 0 auto; font-family: 'Inter', system-ui, sans-serif;">
+                    <!-- BREADCRUMB & TOP HEADER -->
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        ${headerHtml}
+                        <div class="d-flex align-items-center gap-2">
+                            ${tipoBadgeComprobante}
+                            <span class="badge bg-light text-dark border px-3 py-2 fw-semibold tnum shadow-xs" style="font-size: 12px; border-radius: 999px;">
+                                <i class="bi bi-hash me-1 text-primary"></i>No. ${escapeHtml(ajuste.numero)}
+                            </span>
                         </div>
-                        <span class="ms-auto badge bg-light text-dark border px-3 py-2 fw-semibold" style="font-size: 13px;">No. ${escapeHtml(ajuste.numero)}</span>
                     </div>
 
-                    <div class="card border-0 mb-4 shadow-xs" style="border-radius: 10px; background: #fff;">
-                        <div class="card-header bg-white border-bottom p-4">
-                            <h6 class="mb-0 fw-bold" style="color: var(--text-main);">Detalles del comprobante</h6>
+                    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3 mb-4">
+                        <div>
+                            <h2 class="h3 fw-bold mb-1" style="color: var(--text-main); letter-spacing: -0.5px;">
+                                ${id ? (isViewOnly ? 'Ver Ajuste de Inventario' : 'Editar Ajuste de Inventario') : 'Nuevo Ajuste de Inventario'}
+                            </h2>
+                            <p class="text-muted mb-0" style="font-size: 13px;">
+                                Registra incrementos por sobrantes o disminuciones por mermas con afectación automática de lotes FIFO.
+                            </p>
+                        </div>
+                        ${!isViewOnly ? `
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="btn btn-light bg-white border text-secondary px-3 shadow-xs" onclick="window.location.hash='#/inventario/ajustes'" style="border-radius: 8px; font-weight: 500;">
+                                Cancelar
+                            </button>
+                            <button type="button" class="btn btn-primary-action px-4 shadow-sm" id="btn-guardar-ajuste-top">
+                                <i class="bi bi-save me-2"></i>Guardar Ajuste
+                            </button>
+                        </div>
+                        ` : ''}
+                    </div>
+
+                    <!-- KPI CARDS DE IMPACTO EN TIEMPO REAL (ESTILO CUENTAS DE COBRO) -->
+                    <div class="row g-3 mb-4">
+                        <div class="col-6 col-lg-3">
+                            <div class="payment-kpi-card" style="border-left: 3px solid #2563eb; min-height: 112px;">
+                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                    <span class="text-uppercase fw-semibold text-muted" style="font-size: 11px; letter-spacing: 0.5px;">Ítems en Ajuste</span>
+                                    <div class="payment-kpi-icon blue-bg" style="width: 34px; height: 34px; font-size: 16px;">
+                                        <i class="bi bi-boxes"></i>
+                                    </div>
+                                </div>
+                                <div id="resumen-kpi-items" class="kpi-value text-dark fw-bold tnum" style="font-size: 20px;">0</div>
+                                <div class="text-muted" style="font-size: 11px;">Referencias seleccionadas</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="payment-kpi-card" style="border-left: 3px solid #059669; min-height: 112px;">
+                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                    <span class="text-uppercase fw-semibold text-muted" style="font-size: 11px; letter-spacing: 0.5px;">Entradas (+)</span>
+                                    <div class="payment-kpi-icon in-bg" style="width: 34px; height: 34px; font-size: 16px;">
+                                        <i class="bi bi-arrow-up-circle"></i>
+                                    </div>
+                                </div>
+                                <div id="resumen-kpi-entradas" class="kpi-value text-success fw-bold tnum" style="font-size: 20px;">+0 uds</div>
+                                <div id="resumen-kpi-entradas-valor" class="text-muted tnum" style="font-size: 11px;">$ 0 valorizado</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="payment-kpi-card" style="border-left: 3px solid #dc2626; min-height: 112px;">
+                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                    <span class="text-uppercase fw-semibold text-muted" style="font-size: 11px; letter-spacing: 0.5px;">Salidas / Mermas (-)</span>
+                                    <div class="payment-kpi-icon out-bg" style="width: 34px; height: 34px; font-size: 16px;">
+                                        <i class="bi bi-arrow-down-circle"></i>
+                                    </div>
+                                </div>
+                                <div id="resumen-kpi-salidas" class="kpi-value text-danger fw-bold tnum" style="font-size: 20px;">-0 uds</div>
+                                <div class="text-muted" style="font-size: 11px;">Descuento automático FIFO</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <div class="payment-kpi-card" style="border-left: 3px solid #d97706; min-height: 112px;">
+                                <div class="d-flex justify-content-between align-items-start mb-1">
+                                    <span class="text-uppercase fw-semibold text-muted" style="font-size: 11px; letter-spacing: 0.5px;">Balance Neto</span>
+                                    <div class="payment-kpi-icon pending-bg" style="width: 34px; height: 34px; font-size: 16px;">
+                                        <i class="bi bi-sliders"></i>
+                                    </div>
+                                </div>
+                                <div id="resumen-kpi-neto" class="kpi-value text-dark fw-bold tnum" style="font-size: 20px;">0 uds</div>
+                                <div class="text-muted" style="font-size: 11px;">Variación neta de stock</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- DETALLES DEL COMPROBANTE -->
+                    <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px; overflow: visible;">
+                        <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center" style="border-radius: 12px 12px 0 0;">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 26px; height: 26px;">
+                                    <i class="bi bi-file-earmark-text"></i>
+                                </span>
+                                <h6 class="mb-0 fw-bold" style="color: var(--text-main);">Detalles del comprobante</h6>
+                            </div>
+                            <span class="text-muted" style="font-size: 12px;">Campos con * son obligatorios</span>
                         </div>
                         <div class="card-body p-4">
-                            <div class="row g-4">
+                            <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label text-muted" style="font-size: 13px; font-weight: 500;">Fecha *</label>
+                                    <label class="form-label text-muted small fw-medium">
+                                        <i class="bi bi-calendar3 me-1 text-primary"></i>Fecha del Ajuste *
+                                    </label>
                                     <input type="date" class="form-control" id="ajuste-fecha" value="${escapeHtml(ajuste.fecha)}" ${isViewOnly ? 'disabled' : ''}>
                                 </div>
                                 <div class="col-md-8">
-                                    <label class="form-label text-muted" style="font-size: 13px; font-weight: 500;">Observaciones</label>
+                                    <label class="form-label text-muted small fw-medium">
+                                        <i class="bi bi-chat-left-text me-1 text-primary"></i>Motivo / Observaciones
+                                    </label>
                                     <textarea class="form-control" id="ajuste-observaciones" rows="1" placeholder="Ej. Inventario dañado por filtración, garantía de cliente, sobrante físico..." ${isViewOnly ? 'disabled' : ''}>${escapeHtml(ajuste.observaciones)}</textarea>
+                                    ${!isViewOnly ? `
+                                    <div class="d-flex flex-wrap align-items-center gap-1 mt-2">
+                                        <span class="text-muted me-1" style="font-size: 11px;">Motivos rápidos:</span>
+                                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 btn-motivo-rapido" data-motivo="Sobrante detectado en conteo físico" style="font-size: 11px;">+ Sobrante físico</button>
+                                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 btn-motivo-rapido" data-motivo="Mercancía dañada o averiada" style="font-size: 11px;">Mercancía dañada</button>
+                                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 btn-motivo-rapido" data-motivo="Ingreso por garantía de cliente" style="font-size: 11px;">Garantía cliente</button>
+                                        <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 btn-motivo-rapido" data-motivo="Merma o faltante en inventario" style="font-size: 11px;">Merma / Faltante</button>
+                                    </div>
+                                    ` : ''}
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="card border-0 mb-4 shadow-xs" style="border-radius: 10px; background: #fff;">
-                        <div class="card-header bg-white border-bottom p-4 d-flex justify-content-between align-items-center">
-                            <h6 class="mb-0 fw-bold" style="color: var(--text-main);">Ítems a ajustar</h6>
+                    <!-- ÍTEMS A AJUSTAR -->
+                    <div class="card border-0 shadow-sm mb-4" style="border-radius: 12px; overflow: visible;">
+                        <div class="card-header bg-white border-bottom p-3 d-flex justify-content-between align-items-center" style="border-radius: 12px 12px 0 0;">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="badge bg-primary-subtle text-primary rounded-circle d-inline-flex align-items-center justify-content-center" style="width: 26px; height: 26px;">
+                                    <i class="bi bi-list-check"></i>
+                                </span>
+                                <h6 class="mb-0 fw-bold" style="color: var(--text-main);">Ítems a ajustar</h6>
+                            </div>
+                            <span class="text-muted" style="font-size: 12px;">
+                                <i class="bi bi-info-circle me-1"></i>El saldo resultante se calcula en vivo
+                            </span>
                         </div>
                         <div class="card-body p-0">
                             <div class="table-responsive" style="overflow: visible;">
-                                <table class="table table-borderless align-middle mb-0" id="ajustes-table">
-                                    <thead class="bg-light" style="border-bottom: 1px solid var(--border-color, #e2e8f0);">
-                                        <tr style="color: var(--text-muted); font-size: 12px; font-weight: 600;" class="text-uppercase">
-                                            <th class="ps-4 py-3" style="width: 32%;">Ítem / Referencia</th>
-                                            <th class="py-3 text-center" style="width: 12%;">Stock Actual</th>
-                                            <th class="py-3 text-center" style="width: 12%;">Saldo Resultante</th>
-                                            <th class="py-3" style="width: 18%;">Tipo Ajuste</th>
-                                            <th class="py-3" style="width: 10%;">Cantidad</th>
-                                            <th class="py-3" style="width: 16%;">Costo Uni.</th>
+                                <table class="table table-hover align-middle mb-0" id="ajustes-table" style="min-width: 820px;">
+                                    <thead style="background-color: var(--bg-main, #f8fafc);">
+                                        <tr style="border-bottom: 2px solid var(--border-color, #e2e8f0); color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">
+                                            <th class="ps-4 py-3" style="width: 32%; font-weight: 600;">Ítem / Referencia</th>
+                                            <th class="py-3 text-center" style="width: 18%; font-weight: 600;">Stock → Saldo</th>
+                                            <th class="py-3 text-center" style="width: 19%; font-weight: 600;">Tipo de Ajuste</th>
+                                            <th class="py-3 text-end" style="width: 11%; font-weight: 600;">Cantidad</th>
+                                            <th class="py-3 text-end" style="width: 15%; font-weight: 600;">Costo Unitario</th>
                                             ${!isViewOnly ? '<th class="pe-4 py-3 text-center" style="width: 5%;"></th>' : ''}
                                         </tr>
                                     </thead>
@@ -272,60 +378,157 @@ export const AjustesInventarioModule = {
                             </div>
                         </div>
                         ${!isViewOnly ? `
-                        <div class="card-footer bg-white border-top p-3 text-center">
-                            <button type="button" class="btn btn-link text-decoration-none" id="btn-add-line" style="color: var(--primary, #2563eb); font-weight: 500;">
-                                <i class="bi bi-plus-circle me-1"></i> Agregar línea
+                        <div class="p-3 border-top bg-light d-flex justify-content-between align-items-center" style="border-radius: 0 0 12px 12px;">
+                            <button type="button" class="btn btn-sm btn-outline-primary fw-medium" id="btn-add-line" style="border-radius: 6px;">
+                                <i class="bi bi-plus-lg me-1"></i>Agregar línea
                             </button>
+                            <span class="text-muted" style="font-size: 12px;">
+                                Selecciona <strong>Entrada (+)</strong> para sumar unidades o <strong>Salida (-)</strong> para descontar por FIFO.
+                            </span>
                         </div>
                         ` : ''}
                     </div>
 
-                    ${!isViewOnly ? `
-                    <div class="d-flex justify-content-end gap-2">
-                        <button class="btn btn-light border px-4" onclick="window.history.back()" style="border-radius: 8px;">Cancelar</button>
-                        <button class="btn btn-primary-action px-4 text-white" id="btn-guardar-ajuste" style="border-radius: 8px; font-weight: 600;">
-                            Guardar Ajuste
-                        </button>
+                    <!-- RESUMEN FINAL Y ACCIONES -->
+                    <div class="row justify-content-end">
+                        <div class="col-md-6 col-lg-5">
+                            <div class="card border-0 shadow-sm" style="border-radius: 12px;">
+                                <div class="card-body p-4">
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted fw-medium" style="font-size: 13px;">Total Entradas (+):</span>
+                                        <span class="fw-bold text-success tnum" id="resumen-card-entradas" style="font-size: 13px;">+0 uds</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-2">
+                                        <span class="text-muted fw-medium" style="font-size: 13px;">Total Salidas (-):</span>
+                                        <span class="fw-bold text-danger tnum" id="resumen-card-salidas" style="font-size: 13px;">-0 uds</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between mb-3 pb-3 border-bottom">
+                                        <span class="text-muted fw-medium" style="font-size: 13px;">Valorizado Entradas:</span>
+                                        <span class="fw-bold text-dark tnum" id="resumen-card-valor" style="font-size: 13px;">$ 0</span>
+                                    </div>
+                                    <div class="d-flex justify-content-between align-items-center mb-3">
+                                        <span class="text-muted fw-bold" style="font-size: 15px;">Variación Neta:</span>
+                                        <span class="fw-bold fs-5 tnum" id="resumen-card-neto" style="color: var(--primary);">0 uds</span>
+                                    </div>
+                                    ${!isViewOnly ? `
+                                    <div class="d-flex justify-content-end gap-2 pt-2">
+                                        <button type="button" class="btn btn-light border px-4" onclick="window.location.hash='#/inventario/ajustes'" style="border-radius: 8px; font-weight: 500;">
+                                            Cancelar
+                                        </button>
+                                        <button type="button" class="btn btn-primary-action px-4 shadow-sm" id="btn-guardar-ajuste">
+                                            <i class="bi bi-save me-2"></i>Guardar Ajuste
+                                        </button>
+                                    </div>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    ` : ''}
                 </div>
             `;
 
             const tbody = element.querySelector('#ajustes-body');
 
+            const formatUds = (n) => Number(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+            const formatCop = (n) => '$ ' + Number(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+
+            const updateResumen = () => {
+                const rows = tbody.querySelectorAll('.item-row');
+                let totalItems = 0;
+                let totalEntradas = 0;
+                let totalSalidas = 0;
+                let valorEntradas = 0;
+
+                rows.forEach(r => {
+                    const pid = r.querySelector('.input-prod-id')?.value;
+                    const tipo = r.querySelector('.select-tipo-ajuste')?.value;
+                    const qty = parseFloat(r.querySelector('.input-cantidad')?.value) || 0;
+                    const costo = parseCurrencyValue(r.querySelector('.input-costo')?.value);
+
+                    if (pid || qty > 0) totalItems += 1;
+                    if (tipo === 'incremento' && qty > 0) {
+                        totalEntradas += qty;
+                        valorEntradas += qty * costo;
+                    } else if (tipo === 'disminucion' && qty > 0) {
+                        totalSalidas += qty;
+                    }
+                });
+
+                const neto = totalEntradas - totalSalidas;
+                const netoText = `${neto > 0 ? '+' : ''}${formatUds(neto)} uds`;
+                const netoColorClass = neto > 0 ? 'text-success' : (neto < 0 ? 'text-danger' : 'text-dark');
+
+                const setTxt = (sel, txt) => {
+                    const el = element.querySelector(sel);
+                    if (el) el.textContent = txt;
+                };
+
+                setTxt('#resumen-kpi-items', formatUds(totalItems));
+                setTxt('#resumen-kpi-entradas', `+${formatUds(totalEntradas)} uds`);
+                setTxt('#resumen-kpi-entradas-valor', `${formatCop(valorEntradas)} valorizado`);
+                setTxt('#resumen-kpi-salidas', `-${formatUds(totalSalidas)} uds`);
+                setTxt('#resumen-card-entradas', `+${formatUds(totalEntradas)} uds`);
+                setTxt('#resumen-card-salidas', `-${formatUds(totalSalidas)} uds`);
+                setTxt('#resumen-card-valor', formatCop(valorEntradas));
+
+                const kpiNeto = element.querySelector('#resumen-kpi-neto');
+                if (kpiNeto) {
+                    kpiNeto.textContent = netoText;
+                    kpiNeto.className = `kpi-value fw-bold tnum ${netoColorClass}`;
+                }
+                const cardNeto = element.querySelector('#resumen-card-neto');
+                if (cardNeto) {
+                    cardNeto.textContent = netoText;
+                    cardNeto.className = `fw-bold fs-5 tnum ${netoColorClass}`;
+                }
+            };
+
             const renderLine = (detalle = {}) => {
                 const tr = document.createElement('tr');
                 tr.className = 'item-row';
+                tr.style.cssText = 'border-bottom: 1px solid var(--border-color); transition: background-color 0.15s ease;';
 
                 const isIncremento = detalle.tipo === 'incremento';
                 const isDisminucion = detalle.tipo === 'disminucion';
+                if (isIncremento) tr.style.borderLeft = '3px solid #059669';
+                else if (isDisminucion) tr.style.borderLeft = '3px solid #dc2626';
 
                 tr.innerHTML = `
                     <td class="ps-4 py-3">
                         ${ItemEngine.renderProductSearchBox(detalle, productos, isViewOnly)}
                     </td>
                     <td class="py-3 text-center">
-                        <span class="badge bg-secondary bg-opacity-10 text-secondary stock-actual-lbl" style="font-size: 12px;">--</span>
+                        <div class="d-inline-flex align-items-center justify-content-center gap-1">
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2 py-1 stock-actual-lbl tnum" style="font-size: 11px;">--</span>
+                            <i class="bi bi-arrow-right text-muted" style="font-size: 11px;"></i>
+                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-1 saldo-resultante-lbl tnum" style="font-size: 11px;">--</span>
+                        </div>
+                        <div class="stock-warning-msg text-danger fw-medium mt-1" style="font-size: 10px; display: none;">Stock insuficiente</div>
                     </td>
                     <td class="py-3 text-center">
-                        <span class="badge bg-info bg-opacity-10 text-info saldo-resultante-lbl" style="font-size: 12px;">--</span>
-                    </td>
-                    <td class="py-3">
-                        <select class="form-select form-select-sm select-tipo-ajuste text-muted bg-light border-0" ${isViewOnly ? 'disabled' : ''}>
+                        <select class="form-select form-select-sm select-tipo-ajuste d-none" ${isViewOnly ? 'disabled' : ''}>
                             <option value="">Seleccione...</option>
                             <option value="incremento" ${isIncremento ? 'selected' : ''}>Incremento (+)</option>
                             <option value="disminucion" ${isDisminucion ? 'selected' : ''}>Disminución (-)</option>
                         </select>
+                        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Tipo de ajuste">
+                            <button type="button" class="btn btn-tipo-toggle ${isIncremento ? 'btn-success text-white fw-semibold' : 'btn-outline-secondary bg-white text-muted'}" data-tipo="incremento" ${isViewOnly ? 'disabled' : ''} style="border-radius: 6px 0 0 6px; font-size: 11px;">
+                                <i class="bi bi-plus-circle me-1"></i>Entrada
+                            </button>
+                            <button type="button" class="btn btn-tipo-toggle ${isDisminucion ? 'btn-danger text-white fw-semibold' : 'btn-outline-secondary bg-white text-muted'}" data-tipo="disminucion" ${isViewOnly ? 'disabled' : ''} style="border-radius: 0 6px 6px 0; font-size: 11px;">
+                                <i class="bi bi-dash-circle me-1"></i>Salida
+                            </button>
+                        </div>
                     </td>
                     <td class="py-3">
-                        <input type="number" class="form-control form-control-sm text-end border-0 bg-light input-cantidad" value="${detalle.cantidad || ''}" min="1" ${isViewOnly ? 'disabled' : ''}>
+                        <input type="number" class="form-control form-control-sm text-end input-cantidad tnum" value="${detalle.cantidad || ''}" min="1" placeholder="0" ${isViewOnly ? 'disabled' : ''}>
                     </td>
                     <td class="py-3">
-                        <input type="text" class="form-control form-control-sm text-end border-0 bg-light input-costo" value="${detalle.costo_unitario || ''}" placeholder="$ 0" ${isViewOnly || !isIncremento ? 'disabled' : ''} ${isDisminucion ? 'title="Calculado automáticamente por el motor FIFO"' : ''}>
+                        <input type="text" class="form-control form-control-sm text-end input-costo tnum" value="${detalle.costo_unitario !== null && detalle.costo_unitario !== undefined && detalle.costo_unitario !== '' ? String(detalle.costo_unitario).replace('.', ',') : ''}" placeholder="${isDisminucion ? 'Cálculo FIFO' : '$ 0'}" ${isViewOnly || !isIncremento ? 'disabled' : ''} ${isDisminucion ? 'title="Calculado automáticamente por el motor FIFO"' : ''}>
                     </td>
                     ${!isViewOnly ? `
                     <td class="pe-4 py-3 text-center">
-                        <button class="btn btn-link text-danger p-0 btn-remove-line"><i class="bi bi-x-circle fs-5"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-line shadow-xs" title="Eliminar línea"><i class="bi bi-trash"></i></button>
                     </td>
                     ` : ''}
                 `;
@@ -340,6 +543,28 @@ export const AjustesInventarioModule = {
                     const tipoSelect = tr.querySelector('.select-tipo-ajuste');
                     const costoInput = tr.querySelector('.input-costo');
                     const stockLbl = tr.querySelector('.stock-actual-lbl');
+                    const toggleBtns = tr.querySelectorAll('.btn-tipo-toggle');
+
+                    const syncTipoUI = (val) => {
+                        tipoSelect.value = val;
+                        toggleBtns.forEach(btn => {
+                            const btnTipo = btn.dataset.tipo;
+                            const isActive = btnTipo === val;
+                            if (btnTipo === 'incremento') {
+                                btn.className = `btn btn-tipo-toggle ${isActive ? 'btn-success text-white fw-semibold' : 'btn-outline-secondary bg-white text-muted'}`;
+                            } else {
+                                btn.className = `btn btn-tipo-toggle ${isActive ? 'btn-danger text-white fw-semibold' : 'btn-outline-secondary bg-white text-muted'}`;
+                            }
+                        });
+                        tr.style.borderLeft = val === 'incremento' ? '3px solid #059669' : (val === 'disminucion' ? '3px solid #dc2626' : '');
+                        tipoSelect.dispatchEvent(new Event('change'));
+                    };
+
+                    toggleBtns.forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            syncTipoUI(btn.dataset.tipo);
+                        });
+                    });
 
                     import('../../shared/combobox.js').then(({ UI }) => {
                         UI.createAsyncCombobox({
@@ -379,12 +604,14 @@ export const AjustesInventarioModule = {
                                 if (tipoSelect.value === 'incremento') {
                                     const precioSugerido = tr.dataset.costoPromedio;
                                     if (precioSugerido && !costoInput.value) {
-                                        costoInput.value = `$ ${Number(precioSugerido).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+                                        costoInput.value = Number(precioSugerido).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+                                        applyCurrencyFormatting(costoInput);
                                     }
                                 }
 
                                 const inpCantidad = tr.querySelector('.input-cantidad');
                                 if (inpCantidad) inpCantidad.dispatchEvent(new Event('input'));
+                                updateResumen();
                             }
                         });
                     });
@@ -418,12 +645,15 @@ export const AjustesInventarioModule = {
                         const qty = parseFloat(tr.querySelector('.input-cantidad').value) || 0;
                         const tipo = tipoSelect.value;
                         const saldoLbl = tr.querySelector('.saldo-resultante-lbl');
+                        const warnMsg = tr.querySelector('.stock-warning-msg');
 
                         if (!saldoLbl) return;
 
                         if (!tipo || isNaN(stockActual)) {
                             saldoLbl.textContent = '--';
-                            saldoLbl.className = 'badge bg-info bg-opacity-10 text-info saldo-resultante-lbl';
+                            saldoLbl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-1 saldo-resultante-lbl tnum';
+                            if (warnMsg) warnMsg.style.display = 'none';
+                            updateResumen();
                             return;
                         }
 
@@ -433,10 +663,16 @@ export const AjustesInventarioModule = {
 
                         saldoLbl.textContent = nuevoSaldo;
                         if (nuevoSaldo < 0) {
-                            saldoLbl.className = 'badge bg-danger bg-opacity-10 text-danger saldo-resultante-lbl';
+                            saldoLbl.className = 'badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 saldo-resultante-lbl tnum';
+                            if (warnMsg) warnMsg.style.display = 'block';
+                        } else if (tipo === 'incremento' && qty > 0) {
+                            saldoLbl.className = 'badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 saldo-resultante-lbl tnum';
+                            if (warnMsg) warnMsg.style.display = 'none';
                         } else {
-                            saldoLbl.className = 'badge bg-info bg-opacity-10 text-info saldo-resultante-lbl';
+                            saldoLbl.className = 'badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill px-2 py-1 saldo-resultante-lbl tnum';
+                            if (warnMsg) warnMsg.style.display = 'none';
                         }
+                        updateResumen();
                     };
 
                     const inpCantidad = tr.querySelector('.input-cantidad');
@@ -447,7 +683,8 @@ export const AjustesInventarioModule = {
                             costoInput.disabled = false;
                             costoInput.placeholder = "Costo Promedio";
                             if (!costoInput.value && tr.dataset.costoPromedio) {
-                                costoInput.value = `$ ${Number(tr.dataset.costoPromedio).toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+                                costoInput.value = Number(tr.dataset.costoPromedio).toLocaleString('es-CO', { maximumFractionDigits: 2 });
+                                applyCurrencyFormatting(costoInput);
                             }
                         } else {
                             costoInput.disabled = true;
@@ -457,24 +694,23 @@ export const AjustesInventarioModule = {
                         calcSaldo();
                     });
 
-                    costoInput.addEventListener('blur', (e) => {
-                        let val = e.target.value.replace(/[^0-9.-]+/g, "");
-                        if (val) e.target.value = `$ ${Number(val).toLocaleString('es-CO')}`;
-                    });
-                    costoInput.addEventListener('focus', (e) => {
-                        let val = e.target.value.replace(/[^0-9.-]+/g, "");
-                        e.target.value = val;
-                    });
+                    applyCurrencyFormatting(costoInput);
+                    costoInput.addEventListener('input', updateResumen);
 
                     tr.querySelector('.btn-remove-line').addEventListener('click', () => {
                         tr.remove();
+                        updateResumen();
                     });
                 } else {
                     tr.querySelector('.stock-actual-lbl').textContent = 'N/A';
+                    const saldoLbl = tr.querySelector('.saldo-resultante-lbl');
+                    if (saldoLbl && detalle.a !== undefined && detalle.a !== null) {
+                        saldoLbl.textContent = detalle.a;
+                    }
                     const costoInput = tr.querySelector('.input-costo');
                     if (costoInput && costoInput.value) {
-                        let val = String(costoInput.value).replace(/[^0-9.-]+/g, "");
-                        if (val) costoInput.value = `$ ${Number(val).toLocaleString('es-CO')}`;
+                        const valNum = parseCurrencyValue(costoInput.value);
+                        costoInput.value = `$ ${valNum.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
                     }
                 }
             };
@@ -489,18 +725,39 @@ export const AjustesInventarioModule = {
                     currentIndex += BATCH_SIZE;
                     if (currentIndex < detallesRender.length) {
                         setTimeout(renderNextBatch, 0);
+                    } else {
+                        updateResumen();
                     }
                 };
                 renderNextBatch();
             } else {
                 detallesRender.forEach(d => renderLine(d));
+                updateResumen();
             }
 
             if (!isViewOnly) {
-                element.querySelector('#btn-add-line').addEventListener('click', () => renderLine());
+                element.querySelector('#btn-add-line').addEventListener('click', () => {
+                    renderLine();
+                    updateResumen();
+                });
 
-                element.querySelector('#btn-guardar-ajuste').addEventListener('click', async (e) => {
-                    const btnGuardar = e.currentTarget;
+                element.querySelectorAll('.btn-motivo-rapido').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const obsEl = element.querySelector('#ajuste-observaciones');
+                        if (!obsEl) return;
+                        const motivo = btn.dataset.motivo || '';
+                        obsEl.value = motivo;
+                        obsEl.focus();
+                    });
+                });
+
+                const btnGuardarBottom = element.querySelector('#btn-guardar-ajuste');
+                const btnGuardarTop = element.querySelector('#btn-guardar-ajuste-top');
+                if (btnGuardarTop && btnGuardarBottom) {
+                    btnGuardarTop.addEventListener('click', () => btnGuardarBottom.click());
+                }
+
+                btnGuardarBottom.addEventListener('click', async () => {
                     const fecha = element.querySelector('#ajuste-fecha').value;
                     const obs = element.querySelector('#ajuste-observaciones').value;
 
@@ -514,8 +771,8 @@ export const AjustesInventarioModule = {
                         const pName = r.querySelector('.input-prod-search').value;
                         const tipo = r.querySelector('.select-tipo-ajuste').value;
                         const qty = parseFloat(r.querySelector('.input-cantidad').value);
-                        const costoRaw = r.querySelector('.input-costo').value.replace(/[^0-9.-]+/g, "");
-                        const costo = parseFloat(costoRaw);
+                        const costoRawVal = r.querySelector('.input-costo').value;
+                        const costo = costoRawVal.trim() === '' ? NaN : parseCurrencyValue(costoRawVal);
                         if (!pid) return;
 
                         if (!tipo) {
@@ -554,8 +811,17 @@ export const AjustesInventarioModule = {
                     if (hasErrors) return;
                     if (itemsAjuste.length === 0) return CoreActions.showWarningModal("Agrega al menos un ítem al ajuste");
 
-                    btnGuardar.disabled = true;
-                    btnGuardar.innerHTML = `<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Guardando...`;
+                    const setSavingState = (saving) => {
+                        [btnGuardarBottom, btnGuardarTop].forEach(b => {
+                            if (!b) return;
+                            b.disabled = saving;
+                            b.innerHTML = saving
+                                ? `<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Guardando...`
+                                : `<i class="bi bi-save me-2"></i>Guardar Ajuste`;
+                        });
+                    };
+
+                    setSavingState(true);
 
                     try {
                         let nextNumero = parseInt(ajuste.numero, 10);
@@ -587,8 +853,7 @@ export const AjustesInventarioModule = {
                     } catch (err) {
                         console.error("[AjustesInventarioModule] Error guardando ajuste:", err);
                         CoreActions.showErrorModal(err.message);
-                        btnGuardar.disabled = false;
-                        btnGuardar.innerHTML = "Guardar Ajuste";
+                        setSavingState(false);
                     }
                 });
             }
