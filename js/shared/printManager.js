@@ -446,6 +446,11 @@ export const PrintManager = {
                     cachedShareFile = null;
                     resetCopyButton();
                     if (btnCopiarImagen) btnCopiarImagen.disabled = true;
+                    const waBtn = closeHeader.querySelector('.btn-whatsapp-preview');
+                    if (waBtn) {
+                        waBtn.disabled = true;
+                        waBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+                    }
                     btnCompartir.disabled = true;
                     btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
                     precacheShareImage();
@@ -612,10 +617,13 @@ export const PrintManager = {
             
             const btnCompartir = closeHeader.querySelector('.btn-compartir-preview');
             const originalCompartirHtml = btnCompartir.innerHTML;
+            const btnWhatsApp = closeHeader.querySelector('.btn-whatsapp-preview');
+            const originalWhatsAppHtml = btnWhatsApp ? btnWhatsApp.innerHTML : '';
             const btnCopiarImagen = closeHeader.querySelector('.btn-copiar-imagen-preview');
             const originalCopiarHtml = btnCopiarImagen ? btnCopiarImagen.innerHTML : '';
             let copyFeedbackTimer = null;
             let isCopyingImage = false;
+            let precachePromise = null;
 
             const resetCopyButton = () => {
                 if (copyFeedbackTimer) {
@@ -627,13 +635,28 @@ export const PrintManager = {
                 btnCopiarImagen.classList.add('btn-outline-primary');
                 btnCopiarImagen.innerHTML = originalCopiarHtml;
             };
+
+            const showWhatsAppPasteHint = (message) => {
+                let hint = closeHeader.querySelector('.whatsapp-paste-hint');
+                if (!hint) {
+                    hint = document.createElement('div');
+                    hint.className = 'whatsapp-paste-hint mt-2 small fw-medium text-success';
+                    closeHeader.appendChild(hint);
+                }
+                hint.innerHTML = `<i class="bi bi-clipboard-check me-1"></i>${message}`;
+            };
             
             btnCompartir.disabled = true;
             btnCompartir.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+            if (btnWhatsApp) {
+                btnWhatsApp.disabled = true;
+                btnWhatsApp.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando...';
+            }
             if (btnCopiarImagen) btnCopiarImagen.disabled = true;
             
-            const precacheShareImage = async () => {
+            const precacheShareImage = () => {
                 const currentVersion = ++precacheVersion;
+                const run = (async () => {
                 try {
                     await this._ensureHtml2Canvas();
                     await Promise.all([
@@ -686,6 +709,10 @@ export const PrintManager = {
                     
                     btnCompartir.innerHTML = originalCompartirHtml;
                     btnCompartir.disabled = false;
+                    if (btnWhatsApp) {
+                        btnWhatsApp.innerHTML = originalWhatsAppHtml;
+                        btnWhatsApp.disabled = false;
+                    }
                     if (btnCopiarImagen) {
                         resetCopyButton();
                         btnCopiarImagen.disabled = false;
@@ -695,6 +722,10 @@ export const PrintManager = {
                     if (currentVersion !== precacheVersion) return;
                     console.error('Error precargando imagen de compartir:', err);
                     btnCompartir.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Error al preparar';
+                    if (btnWhatsApp) {
+                        btnWhatsApp.innerHTML = originalWhatsAppHtml;
+                        btnWhatsApp.disabled = false;
+                    }
                     if (btnCopiarImagen) {
                         resetCopyButton();
                         btnCopiarImagen.disabled = true;
@@ -705,6 +736,9 @@ export const PrintManager = {
                         alert('No se pudo generar la imagen para compartir. Por favor verifica tu conexión a internet.');
                     }
                 }
+                })();
+                precachePromise = run;
+                return run;
             };
             
             if (typeof window.cleanupFloatingElements === 'function') {
@@ -713,9 +747,9 @@ export const PrintManager = {
 
             setTimeout(precacheShareImage, 100);
 
-            const btnWhatsApp = closeHeader.querySelector('.btn-whatsapp-preview');
             btnWhatsApp?.addEventListener('click', async () => {
                 let cleanPhone = normalizeWhatsAppPhone(currentPhone);
+                let pendingPhoneToSave = null;
                 if (!cleanPhone) {
                     const promptVal = prompt(`Ingresa el número de WhatsApp para enviar ${title || 'el documento'} (ej: 3001234567):`);
                     if (!promptVal) return;
@@ -729,29 +763,20 @@ export const PrintManager = {
                         return;
                     }
                     currentPhone = cleanPhone;
-                    if (clienteId && typeof DB?.save === 'function') {
-                        const digitsToSave = String(promptVal).replace(/\D/g, '');
-                        try {
-                            await DB.save('contactos', { id: clienteId, telefono: digitsToSave || cleanPhone });
-                            if (typeof CoreActions?.showToast === 'function') {
-                                CoreActions.showToast('Número de WhatsApp guardado en la ficha del cliente.');
-                            }
-                        } catch (saveErr) {
-                            console.warn('No se pudo guardar el teléfono del cliente:', saveErr);
-                        }
-                    }
+                    const digitsToSave = String(promptVal).replace(/\D/g, '');
+                    pendingPhoneToSave = digitsToSave || cleanPhone;
                 }
 
-                // Preparar imagen del documento si aún no está en caché
-                if (!cachedShareFile && typeof precacheShareImage === 'function') {
+                // Esperar la imagen en curso si aún no está lista (sin duplicar render)
+                if (!cachedShareFile) {
                     try {
-                        await precacheShareImage();
+                        await (precachePromise || precacheShareImage());
                     } catch (e) {
                         console.log('Esperando precacheShareImage...', e);
                     }
                 }
 
-                // Copiar la imagen física al portapapeles; si falla o no es soportado, descargarla para adjuntar
+                // Copiar la imagen física al portapapeles primero para conservar la activación del clic
                 let copiadaAlPortapapeles = false;
                 if (cachedShareFile) {
                     const copyRes = await copyImageToClipboard(cachedShareFile);
@@ -762,8 +787,9 @@ export const PrintManager = {
                 }
 
                 if (copiadaAlPortapapeles) {
+                    showWhatsAppPasteHint('Hoja copiada al portapapeles: en WhatsApp presiona <strong>Ctrl + V</strong> para pegarla y enviarla.');
                     if (typeof CoreActions?.showToast === 'function') {
-                        CoreActions.showToast('Imagen del documento copiada. Pégala en WhatsApp con Ctrl+V.');
+                        CoreActions.showToast('Hoja copiada al portapapeles. En WhatsApp presiona Ctrl+V para enviarla.');
                     }
                 } else if (cachedShareFile) {
                     const url = URL.createObjectURL(cachedShareFile);
@@ -774,8 +800,20 @@ export const PrintManager = {
                     a.click();
                     document.body.removeChild(a);
                     URL.revokeObjectURL(url);
+                    showWhatsAppPasteHint('Hoja descargada como imagen: adjúntala en el chat de WhatsApp.');
                     if (typeof CoreActions?.showToast === 'function') {
-                        CoreActions.showToast('Imagen descargada para adjuntar en WhatsApp.');
+                        CoreActions.showToast('Hoja descargada para adjuntar en WhatsApp.');
+                    }
+                }
+
+                if (pendingPhoneToSave && clienteId && typeof DB?.save === 'function') {
+                    try {
+                        await DB.save('contactos', { id: clienteId, telefono: pendingPhoneToSave });
+                        if (typeof CoreActions?.showToast === 'function') {
+                            CoreActions.showToast('Número de WhatsApp guardado en la ficha del cliente.');
+                        }
+                    } catch (saveErr) {
+                        console.warn('No se pudo guardar el teléfono del cliente:', saveErr);
                     }
                 }
 
