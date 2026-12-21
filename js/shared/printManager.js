@@ -262,7 +262,8 @@ export const PrintManager = {
     },
 
     _renderPreviewShell(innerHtmlContent, options) {
-        const { mode, fileName, title = 'Documento', printClass = 'hoja-dinamica', pageSize = null, showPageSizeSelector = false, shareText = 'Adjunto el documento solicitado.', phone = '' } = options;
+        const { mode, fileName, title = 'Documento', printClass = 'hoja-dinamica', pageSize = null, showPageSizeSelector = false, shareText = 'Adjunto el documento solicitado.', phone = '', clienteId = null } = options;
+        let currentPhone = phone;
         let activePageSize = resolveInitialPageSize({ pageSize, printClass });
 
         if (mode === 'print') {
@@ -714,23 +715,34 @@ export const PrintManager = {
 
             const btnWhatsApp = closeHeader.querySelector('.btn-whatsapp-preview');
             btnWhatsApp?.addEventListener('click', async () => {
-                let targetPhone = phone;
-                if (!targetPhone) {
+                let cleanPhone = normalizeWhatsAppPhone(currentPhone);
+                if (!cleanPhone) {
                     const promptVal = prompt(`Ingresa el número de WhatsApp para enviar ${title || 'el documento'} (ej: 3001234567):`);
                     if (!promptVal) return;
-                    targetPhone = promptVal;
-                }
-                const cleanPhone = normalizeWhatsAppPhone(targetPhone);
-                if (!cleanPhone) {
-                    if (window.CoreActions) {
-                        window.CoreActions.showWarningModal('El número de teléfono ingresado no es válido.');
-                    } else {
-                        alert('El número de teléfono ingresado no es válido.');
+                    cleanPhone = normalizeWhatsAppPhone(promptVal);
+                    if (!cleanPhone) {
+                        if (window.CoreActions) {
+                            window.CoreActions.showWarningModal('El número de teléfono ingresado no es válido.');
+                        } else {
+                            alert('El número de teléfono ingresado no es válido.');
+                        }
+                        return;
                     }
-                    return;
+                    currentPhone = cleanPhone;
+                    if (clienteId && typeof DB?.save === 'function') {
+                        const digitsToSave = String(promptVal).replace(/\D/g, '');
+                        try {
+                            await DB.save('contactos', { id: clienteId, telefono: digitsToSave || cleanPhone });
+                            if (typeof CoreActions?.showToast === 'function') {
+                                CoreActions.showToast('Número de WhatsApp guardado en la ficha del cliente.');
+                            }
+                        } catch (saveErr) {
+                            console.warn('No se pudo guardar el teléfono del cliente:', saveErr);
+                        }
+                    }
                 }
 
-                // En móvil/tablet con soporte nativo de compartir archivos, enviar la imagen física directo
+                // Preparar imagen del documento si aún no está en caché
                 if (!cachedShareFile && typeof precacheShareImage === 'function') {
                     try {
                         await precacheShareImage();
@@ -739,20 +751,7 @@ export const PrintManager = {
                     }
                 }
 
-                if (cachedShareFile && navigator.canShare && navigator.canShare({ files: [cachedShareFile] })) {
-                    try {
-                        await navigator.share({
-                            title: title,
-                            text: shareText,
-                            files: [cachedShareFile]
-                        });
-                        return;
-                    } catch (err) {
-                        if (err.name === 'AbortError') return;
-                    }
-                }
-
-                // En PC: copiar la imagen física al portapapeles; si falla, descargarla para adjuntar
+                // Copiar la imagen física al portapapeles; si falla o no es soportado, descargarla para adjuntar
                 let copiadaAlPortapapeles = false;
                 if (cachedShareFile) {
                     const copyRes = await copyImageToClipboard(cachedShareFile);
@@ -781,7 +780,10 @@ export const PrintManager = {
                 }
 
                 const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(shareText || '')}`;
-                window.open(waUrl, '_blank', 'noopener,noreferrer');
+                const waWin = window.open(waUrl, '_blank', 'noopener,noreferrer');
+                if (!waWin) {
+                    window.location.assign(waUrl);
+                }
             });
             
             btnCopiarImagen?.addEventListener('click', async () => {
@@ -1264,6 +1266,7 @@ export const PrintManager = {
             fileName: `CuentaCobro_${numPadded}.png`,
             title: `Cuenta de Cobro No. ${numPadded}`,
             phone,
+            clienteId: doc.contacto_id ?? doc.cliente_id ?? doc.clienteId ?? null,
             shareText
         });
     },
@@ -1434,6 +1437,7 @@ export const PrintManager = {
             pageSize: defaultPageSize,
             showPageSizeSelector: true,
             phone,
+            clienteId: cliente.id ?? doc.clienteId ?? doc.contacto_id ?? null,
             shareText
         });
     },
@@ -1512,6 +1516,7 @@ export const PrintManager = {
                 title: 'Estado de Cuenta - Al Día',
                 printClass: 'hoja-dinamica',
                 phone: cliente.telefono ? String(cliente.telefono).replace(/\D/g, '') : '',
+                clienteId: cliente.id ?? clienteId,
                 shareText: cleanTextPazYSalvo
             });
             return;
@@ -1659,6 +1664,7 @@ export const PrintManager = {
             title: 'Estado de Cuenta',
             printClass: 'hoja-dinamica',
             phone: cliente.telefono ? String(cliente.telefono).replace(/\D/g, '') : '',
+            clienteId: cliente.id ?? clienteId,
             shareText: cleanTextMsg
         });
     }
