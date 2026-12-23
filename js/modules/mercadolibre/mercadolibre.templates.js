@@ -27,8 +27,11 @@ function getItemAvatar(text = '') {
 }
 
 function renderBodegajeBadge(p) {
-    if (p.stockML <= 0) {
-        return `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill" style="font-size: 11px;">Sin stock ML</span>`;
+    if (p.unidadesReporte <= 0) {
+        return `<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill" style="font-size: 11px;">Sin stock</span>`;
+    }
+    if (p.esFull && !p.fullFechaIngreso) {
+        return `<span class="badge bg-light text-secondary border rounded-pill" style="font-size: 11px;">Sin ingreso Full >180d</span>`;
     }
     const nb = p.nivelBodegaje || { key: 'sin_fecha', label: 'Sin fecha', color: 'secondary' };
     const iconMap = {
@@ -70,11 +73,11 @@ export const MercadoLibreTemplates = {
             <div class="dash-layout p-3 p-md-4" id="ml-view-container" style="max-width: 1320px; margin: 0 auto; font-family: 'Inter', system-ui, sans-serif;">
 
                 <!-- TOP BAR DE ALTO IMPACTO (Estilo Pagos Recibidos / Pagos Realizados) -->
-                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
-                    <div>
+                <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-4 gap-3">
+                    <div style="min-width: 0;">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
                             <h2 class="page-title mb-0" style="font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.5px;">
-                                Mercado Libre
+                                Mercado Libre · Full
                             </h2>
                             <span class="badge" style="background-color: ${connected ? '#ecfdf5' : '#fef3c7'}; color: ${connected ? '#059669' : '#92400e'}; font-size: 11px; font-weight: 700; border-radius: 9999px; padding: 4px 10px; border: 1px solid ${connected ? '#a7f3d0' : '#fcd34d'};">
                                 <i class="bi ${connected ? 'bi-check-circle-fill' : 'bi-clock-history'} me-1"></i>
@@ -85,47 +88,55 @@ export const MercadoLibreTemplates = {
                             </span>
                         </div>
                         <p class="text-muted mb-0" style="font-size: 13px; margin-top: 3px;">
-                            Valorización real de inventario en ML, control de antigüedad para evitar bodegaje y márgenes FIFO. Última sync: <strong>${escapeHtml(lastSync)}</strong>
+                            Inventario real en <strong>Bodega Full</strong>, costo FIFO, fecha de ingreso a Full y margen estimado. Última sync: <strong>${escapeHtml(lastSync)}</strong>
                         </p>
                     </div>
 
-                    <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="d-flex align-items-center gap-2 flex-nowrap flex-shrink-0" style="overflow-x: auto;">
                         <!-- Toggle Lista vs Analítica -->
-                        <div class="btn-group p-1 bg-light border rounded-3" role="group">
-                            <button type="button" class="btn btn-sm ${!isGrafico ? 'btn-white bg-white shadow-xs fw-bold' : 'btn-light border-0 text-muted'}" id="btn-ml-view-lista" style="font-size: 12px; border-radius: 6px;">
+                        <div class="btn-group p-1 bg-light border rounded-3 flex-shrink-0" role="group">
+                            <button type="button" class="btn btn-sm text-nowrap ${!isGrafico ? 'btn-white bg-white shadow-xs fw-bold' : 'btn-light border-0 text-muted'}" id="btn-ml-view-lista" style="font-size: 12px; border-radius: 6px;">
                                 <i class="bi bi-table me-1"></i> Lista
                             </button>
-                            <button type="button" class="btn btn-sm ${isGrafico ? 'btn-white bg-white shadow-xs fw-bold text-primary' : 'btn-light border-0 text-muted'}" id="btn-ml-view-grafico" style="font-size: 12px; border-radius: 6px;">
+                            <button type="button" class="btn btn-sm text-nowrap ${isGrafico ? 'btn-white bg-white shadow-xs fw-bold text-primary' : 'btn-light border-0 text-muted'}" id="btn-ml-view-grafico" style="font-size: 12px; border-radius: 6px;">
                                 <i class="bi bi-bar-chart me-1"></i> Analítica
                             </button>
                         </div>
 
                         <!-- Exportar Excel/CSV -->
-                        <button id="btn-ml-export" class="btn btn-light bg-white border text-secondary shadow-xs" style="font-weight: 600; font-size: 13px; border-radius: 8px;" title="Descargar reporte CSV/Excel">
+                        <button id="btn-ml-export" class="btn btn-light bg-white border text-secondary shadow-xs text-nowrap flex-shrink-0" style="font-weight: 600; font-size: 13px; border-radius: 8px;" title="Descargar reporte CSV/Excel">
                             <i class="bi bi-file-earmark-excel text-success me-1"></i> Exportar
                         </button>
 
                         <!-- Refrescar -->
-                        <button id="btn-ml-refresh" class="btn btn-light bg-white border text-secondary shadow-xs" style="border-radius: 8px;" title="Actualizar datos">
+                        <button id="btn-ml-refresh" class="btn btn-light bg-white border text-secondary shadow-xs flex-shrink-0" style="border-radius: 8px;" title="Actualizar datos">
                             <i class="bi bi-arrow-clockwise"></i>
                         </button>
 
                         <!-- Sincronizar ML -->
-                        <button id="btn-ml-sync" class="btn btn-primary-action shadow-xs d-flex align-items-center gap-2" style="font-weight: 600; font-size: 13px; border-radius: 8px;" ${estado.available ? '' : 'disabled'}>
+                        <button id="btn-ml-sync" class="btn btn-primary-action shadow-xs d-flex align-items-center gap-2 text-nowrap flex-shrink-0" style="font-weight: 600; font-size: 13px; border-radius: 8px;" ${estado.available ? '' : 'disabled'}>
                             <i class="bi bi-arrow-repeat"></i> Sincronizar ML
                         </button>
                     </div>
                 </div>
 
                 ${state.setupRequired ? this.renderSetupBanner(state) : ''}
+                ${!state.setupRequired && !kpis.fullSynced ? `
+                    <div class="alert alert-primary border-0 shadow-sm mb-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2" style="border-radius: 12px; font-size: 13px;">
+                        <div>
+                            <i class="bi bi-cloud-arrow-down-fill me-1"></i>
+                            <strong>Actualización lista para Bodega Full:</strong> Pulsa <strong>Sincronizar ML</strong> una vez para traer el stock exacto dentro de Full (<code>meli_facility</code>) y las fechas reales de ingreso.
+                        </div>
+                    </div>
+                ` : ''}
 
-                <!-- 4 KPI CARDS DINÁMICAS (Calculadas SOLO sobre inventario activo > 0) -->
+                <!-- 4 KPI CARDS DINÁMICAS (Bodega Full) -->
                 <div class="row g-3 mb-4">
-                    <!-- KPI 1: Unidades en Inventario ML -->
+                    <!-- KPI 1: Unidades en Bodega Full -->
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="payment-kpi-card">
                             <div class="d-flex justify-content-between align-items-start mb-2">
-                                <span class="ds-kpi-label">Unidades en ML</span>
+                                <span class="ds-kpi-label">${kpis.fullSynced ? 'Unidades en Full' : 'Unidades en ML'}</span>
                                 <div class="payment-kpi-icon blue-bg">
                                     <i class="bi bi-box-seam"></i>
                                 </div>
@@ -135,9 +146,12 @@ export const MercadoLibreTemplates = {
                             </div>
                             <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
                                 <span class="payment-kpi-trend positive">
-                                    <i class="bi bi-check2-circle"></i> ${kpis.pubConStock || 0} pub. con stock
+                                    <i class="bi bi-check2-circle"></i> ${kpis.pubConStock || 0} pub. Full
                                 </span>
-                                <span class="text-muted" style="font-size: 11px;">(${kpis.pubSinStock || 0} en cero ocultas)</span>
+                                ${kpis.unidadesNoDispFull > 0
+                                    ? `<span class="text-muted" style="font-size: 11px;">(${kpis.unidadesNoDispFull} no disp.)</span>`
+                                    : `<span class="text-muted" style="font-size: 11px;">(${kpis.pubSinStock || 0} en cero)</span>`
+                                }
                             </div>
                         </div>
                     </div>
@@ -146,7 +160,7 @@ export const MercadoLibreTemplates = {
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="payment-kpi-card">
                             <div class="d-flex justify-content-between align-items-start mb-2">
-                                <span class="ds-kpi-label">Valor Inv. (Costo FIFO)</span>
+                                <span class="ds-kpi-label">Costo en ${kpis.fullSynced ? 'Full' : 'ML'} (FIFO)</span>
                                 <div class="payment-kpi-icon in-bg">
                                     <i class="bi bi-cash-stack"></i>
                                 </div>
@@ -158,14 +172,14 @@ export const MercadoLibreTemplates = {
                                 <span class="payment-kpi-trend neutral">
                                     Venta: ${formatCompactCOP(kpis.valorVentaML || 0)}
                                 </span>
-                                <span class="text-muted" style="font-size: 11px;" title="Capital único deduplicando SKUs compartidos">
+                                <span class="text-muted" style="font-size: 11px;" title="Capital único deduplicando inventory_id">
                                     Único: ${formatCompactCOP(kpis.valorCostoUnicoFifo || 0)}
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    <!-- KPI 3: Riesgo de Bodegaje (>= 60 días) -->
+                    <!-- KPI 3: Riesgo de Bodegaje (>= 60 días en Full) -->
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="payment-kpi-card" style="border-left: 3px solid #d97706;">
                             <div class="d-flex justify-content-between align-items-start mb-2">
@@ -215,53 +229,56 @@ export const MercadoLibreTemplates = {
                 <div id="ml-table-container" style="display: ${!isGrafico ? 'block' : 'none'};">
                     <div class="dash-table-container mb-4 shadow-xs" style="border-radius: 12px; border: 1px solid var(--border-color); background: #ffffff;">
 
-                        <!-- SEGMENTED CONTROL TABS + FILTROS -->
-                        <div class="p-3 border-bottom bg-white d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3">
-                            <div class="payment-tabs-bar" id="ml-tabs">
-                                <button type="button" class="payment-tab-btn ${state.currentTab === 'inventario' ? 'active' : ''}" data-tab="inventario">
-                                    <i class="bi bi-box-seam text-primary"></i> En Inventario
-                                    <span class="payment-tab-badge">${kpis.pubConStock || 0}</span>
+                        <!-- FILA 1: SEGMENTED CONTROL TABS (una sola línea limpia) -->
+                        <div class="px-3 pt-3 pb-2 border-bottom bg-white d-flex flex-column gap-2">
+                            <div class="payment-tabs-bar" id="ml-tabs" style="flex-wrap: nowrap; overflow-x: auto; max-width: 100%; width: fit-content;">
+                                <button type="button" class="payment-tab-btn text-nowrap ${state.currentTab === 'full' ? 'active' : ''}" data-tab="full">
+                                    <i class="bi bi-lightning-charge-fill text-success"></i> Bodega Full
+                                    <span class="payment-tab-badge">${kpis.pubFull || 0}</span>
                                 </button>
-                                <button type="button" class="payment-tab-btn tab-warning ${state.currentTab === 'bodegaje' ? 'active' : ''}" data-tab="bodegaje">
+                                <button type="button" class="payment-tab-btn tab-warning text-nowrap ${state.currentTab === 'bodegaje' ? 'active' : ''}" data-tab="bodegaje">
                                     <i class="bi bi-clock-history text-warning"></i> Riesgo Bodegaje
                                     ${kpis.riesgoBodegajeCount > 0 ? `<span class="payment-tab-badge">${kpis.riesgoBodegajeCount}</span>` : ''}
                                 </button>
-                                <button type="button" class="payment-tab-btn ${state.currentTab === 'alertas' ? 'active' : ''}" data-tab="alertas">
+                                <button type="button" class="payment-tab-btn text-nowrap ${state.currentTab === 'otros' ? 'active' : ''}" data-tab="otros">
+                                    <i class="bi bi-truck text-primary"></i> Otros envíos
+                                    <span class="payment-tab-badge">${kpis.pubOtros || 0}</span>
+                                </button>
+                                <button type="button" class="payment-tab-btn text-nowrap ${state.currentTab === 'alertas' ? 'active' : ''}" data-tab="alertas">
                                     <i class="bi bi-exclamation-triangle text-danger"></i> Alertas
                                     ${kpis.conAlertas > 0 ? `<span class="payment-tab-badge">${kpis.conAlertas}</span>` : ''}
                                 </button>
-                                <button type="button" class="payment-tab-btn ${state.currentTab === 'ventas' ? 'active' : ''}" data-tab="ventas">
+                                <button type="button" class="payment-tab-btn text-nowrap ${state.currentTab === 'ventas' ? 'active' : ''}" data-tab="ventas">
                                     <i class="bi bi-receipt text-success"></i> Ventas
                                     ${(state.ordenes || []).length > 0 ? `<span class="payment-tab-badge">${state.ordenes.length}</span>` : ''}
                                 </button>
-                                <button type="button" class="payment-tab-btn ${state.currentTab === 'sin_stock' ? 'active' : ''}" data-tab="sin_stock" title="Publicaciones pausadas o en 0 unidades (ocultas por defecto)">
+                                <button type="button" class="payment-tab-btn text-nowrap ${state.currentTab === 'sin_stock' ? 'active' : ''}" data-tab="sin_stock" title="Publicaciones pausadas o en 0 unidades">
                                     <i class="bi bi-eye-slash"></i> En cero (${kpis.pubSinStock || 0})
-                                </button>
-                                <button type="button" class="payment-tab-btn ${state.currentTab === 'todas' ? 'active' : ''}" data-tab="todas">
-                                    Todas
                                 </button>
                             </div>
 
-                            <!-- Buscador + Orden + Estado -->
-                            <div class="d-flex flex-wrap align-items-center gap-2">
-                                <div class="ds-search-container" style="min-width: 220px; flex: 1 1 220px;">
+                            <!-- FILA 2: Buscador + Orden + Estado (sin superposición de texto/flecha) -->
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-1">
+                                <div class="ds-search-container" style="min-width: 240px; flex: 1 1 280px; max-width: 440px;">
                                     <i class="bi bi-search ds-search-icon"></i>
-                                    <input type="search" class="ds-search-input" id="ml-search" autocomplete="off" placeholder="Buscar MCO, título o SKU..." value="${escapeHtml(state.searchQuery || '')}">
+                                    <input type="search" class="ds-search-input" id="ml-search" autocomplete="off" placeholder="Buscar MCO, título, SKU o inventory ID..." value="${escapeHtml(state.searchQuery || '')}">
                                 </div>
 
-                                <select id="ml-sort" class="form-select form-select-sm" style="width: auto; font-size: 12.5px; height: 38px; border-radius: 8px;" title="Ordenar publicaciones">
-                                    <option value="antiguedad_desc" ${state.sortBy === 'antiguedad_desc' ? 'selected' : ''}>Antigüedad (más viejos)</option>
-                                    <option value="valor_desc" ${state.sortBy === 'valor_desc' ? 'selected' : ''}>Mayor valor en inv.</option>
-                                    <option value="stock_desc" ${state.sortBy === 'stock_desc' ? 'selected' : ''}>Mayor stock ML</option>
-                                    <option value="utilidad_desc" ${state.sortBy === 'utilidad_desc' ? 'selected' : ''}>Mayor utilidad unit.</option>
-                                    <option value="vendidos_desc" ${state.sortBy === 'vendidos_desc' ? 'selected' : ''}>Más vendidos hist.</option>
-                                </select>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <select id="ml-sort" class="form-select form-select-sm" style="min-width: 195px; padding-right: 34px; font-size: 12.5px; height: 38px; border-radius: 8px;" title="Ordenar publicaciones">
+                                        <option value="antiguedad_desc" ${state.sortBy === 'antiguedad_desc' ? 'selected' : ''}>Antigüedad (más viejos)</option>
+                                        <option value="valor_desc" ${state.sortBy === 'valor_desc' ? 'selected' : ''}>Mayor costo en bodega</option>
+                                        <option value="stock_desc" ${state.sortBy === 'stock_desc' ? 'selected' : ''}>Mayor stock Full</option>
+                                        <option value="utilidad_desc" ${state.sortBy === 'utilidad_desc' ? 'selected' : ''}>Mayor utilidad unit.</option>
+                                        <option value="vendidos_desc" ${state.sortBy === 'vendidos_desc' ? 'selected' : ''}>Más vendidos hist.</option>
+                                    </select>
 
-                                <select id="ml-filter-estado" class="form-select form-select-sm" style="width: auto; font-size: 12.5px; height: 38px; border-radius: 8px;">
-                                    <option value="todas" ${state.filtroEstado === 'todas' ? 'selected' : ''}>Estado: Todos</option>
-                                    <option value="active" ${state.filtroEstado === 'active' ? 'selected' : ''}>Activas</option>
-                                    <option value="paused" ${state.filtroEstado === 'paused' ? 'selected' : ''}>Pausadas</option>
-                                </select>
+                                    <select id="ml-filter-estado" class="form-select form-select-sm" style="min-width: 155px; padding-right: 34px; font-size: 12.5px; height: 38px; border-radius: 8px;">
+                                        <option value="todas" ${state.filtroEstado === 'todas' ? 'selected' : ''}>Estado: Todos</option>
+                                        <option value="active" ${state.filtroEstado === 'active' ? 'selected' : ''}>Activas</option>
+                                        <option value="paused" ${state.filtroEstado === 'paused' ? 'selected' : ''}>Pausadas</option>
+                                    </select>
+                                </div>
                             </div>
                         </div>
 
@@ -324,24 +341,27 @@ export const MercadoLibreTemplates = {
 
         const rows = state.filtered || [];
         if (rows.length === 0) {
+            const msg = state.currentTab === 'full' && !state.kpis?.fullSynced
+                ? 'Aún no se ha sincronizado el inventario de <strong>Bodega Full</strong>. Pulsa <strong>Sincronizar ML</strong> arriba a la derecha.'
+                : 'No hay publicaciones para mostrar con los filtros actuales.';
             return `
                 <div class="p-5 text-center text-muted">
                     <i class="bi bi-inbox" style="font-size: 36px;"></i>
-                    <p class="mt-2 mb-0" style="font-size: 13.5px;">No hay publicaciones para mostrar con los filtros actuales.</p>
+                    <p class="mt-2 mb-0" style="font-size: 13.5px;">${msg}</p>
                 </div>
             `;
         }
 
-        const subtotalUnidades = rows.reduce((acc, p) => acc + p.stockML, 0);
+        const subtotalUnidades = rows.reduce((acc, p) => acc + p.unidadesReporte, 0);
         const subtotalCosto = rows.reduce((acc, p) => acc + p.valorInventarioCosto, 0);
         const subtotalVenta = rows.reduce((acc, p) => acc + p.valorInventarioVenta, 0);
 
         const bannerResumen = state.currentTab === 'sin_stock'
             ? `<div class="px-3 py-2 border-bottom bg-light-subtle text-muted d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 12px;">
-                   <span><i class="bi bi-info-circle text-primary me-1"></i> Mostrando <strong>${rows.length}</strong> publicaciones en <strong>0 unidades en ML</strong> (ocultas en la vista principal). Si tienen stock contable FIFO, puedes reactivarlas.</span>
+                   <span><i class="bi bi-info-circle text-primary me-1"></i> Mostrando <strong>${rows.length}</strong> publicaciones en <strong>0 unidades</strong> (ocultas en la vista principal).</span>
                </div>`
             : `<div class="px-3 py-2 border-bottom bg-light-subtle text-muted d-flex align-items-center justify-content-between flex-wrap gap-2" style="font-size: 12px;">
-                   <span>Mostrando <strong>${rows.length}</strong> publicaciones · <strong>${subtotalUnidades.toLocaleString('es-CO')} uds</strong> en ML</span>
+                   <span>Mostrando <strong>${rows.length}</strong> publicaciones · <strong>${subtotalUnidades.toLocaleString('es-CO')} uds</strong> ${state.currentTab === 'full' ? 'en Bodega Full' : ''}</span>
                    <span>Costo total en vista: <strong class="text-dark tnum">${formatCOP(subtotalCosto)}</strong> · Venta pot.: <strong class="text-success tnum">${formatCOP(subtotalVenta)}</strong></span>
                </div>`;
 
@@ -353,8 +373,8 @@ export const MercadoLibreTemplates = {
                         <tr>
                             <th class="py-3 ps-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 125px;">Publicación</th>
                             <th class="py-3 text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 260px;">Producto / SKU FIFO</th>
-                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 130px;">Inv. ML / Valor</th>
-                            <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 145px;">Tiempo / Bodegaje</th>
+                            <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 135px;">Unidades / Costo</th>
+                            <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 155px;">Tiempo en Full</th>
                             <th class="py-3 text-end text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 125px;">Precio / Margen</th>
                             <th class="py-3 text-center text-uppercase text-muted fw-bold" style="font-size: 11px; letter-spacing: 0.5px; min-width: 110px;">Estado</th>
                             <th class="py-3 pe-3 text-end text-uppercase text-muted fw-bold" style="width: 70px;"></th>
@@ -420,16 +440,19 @@ export const MercadoLibreTemplates = {
                     </div>
                 </td>
 
-                <!-- Columna 3: Unidades en ML & Valor Costo -->
+                <!-- Columna 3: Unidades en Full/ML & Valor Costo -->
                 <td class="py-3 text-end" style="white-space: nowrap;">
                     <div class="fw-bold text-dark tnum" style="font-size: 13px;">
-                        ${p.stockML.toLocaleString('es-CO')} <span class="fw-normal text-muted" style="font-size: 11px;">uds</span>
+                        ${p.unidadesReporte.toLocaleString('es-CO')} <span class="fw-normal text-muted" style="font-size: 11px;">uds${p.esFull ? ' Full' : ''}</span>
                     </div>
                     <div class="text-success fw-semibold tnum" style="font-size: 11.5px;">
                         ${p.costoReal > 0 ? formatCOP(p.valorInventarioCosto) : '<span class="text-muted">—</span>'}
                     </div>
                     <div class="text-muted" style="font-size: 10.5px;">
-                        Contable: <span class="${stockDiff ? 'text-warning-emphasis fw-semibold' : ''}">${stockContTxt}</span>
+                        ${p.esFull && p.fullNoDisponible > 0
+                            ? `<span class="text-warning-emphasis">${p.fullNoDisponible} no disp.</span>`
+                            : `Unit: ${p.costoReal > 0 ? formatCOP(p.costoReal) : '—'}`
+                        }
                     </div>
                 </td>
 

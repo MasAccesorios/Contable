@@ -151,6 +151,8 @@ Deno.serve(async (req: Request) => {
                 nickname: cfg?.nickname || null,
                 site_id: cfg?.site_id || 'MCO',
                 has_orders_scope: Boolean(cfg?.scope?.includes('orders-shipments')),
+                has_ads_scope: Boolean(cfg?.scope?.includes('mktp:ads')),
+                has_questions_scope: Boolean(cfg?.scope?.includes('comunication')),
                 last_sync_at: cfg?.last_sync_at || null,
             });
         }
@@ -180,8 +182,19 @@ Deno.serve(async (req: Request) => {
                 }
             }
 
-            // Mapa de SKU -> producto_id existente en Contable (exacto y sin prefijo MAS)
-            const { data: prods } = await admin.from('productos').select('id, sku');
+            // Mapa de SKU -> producto_id existente en Contable (paginado > 1000 filas)
+            const prods: any[] = [];
+            for (let from = 0; ; from += 1000) {
+                const { data: batch, error: pErr } = await admin
+                    .from('productos')
+                    .select('id, sku')
+                    .order('id', { ascending: true })
+                    .range(from, from + 999);
+                if (pErr) throw pErr;
+                if (!batch || batch.length === 0) break;
+                prods.push(...batch);
+                if (batch.length < 1000) break;
+            }
             const skuMap = new Map<string, number>();
             const skuNormMap = new Map<string, number>();
             const dupNorm = new Set<string>();
@@ -201,14 +214,43 @@ Deno.serve(async (req: Request) => {
             for (const d of dupNorm) skuNormMap.delete(d);
 
             const attrs = [
-                'id', 'user_product_id', 'title', 'price', 'available_quantity',
+                'id', 'user_product_id', 'inventory_id', 'title', 'price', 'available_quantity',
                 'sold_quantity', 'status', 'sub_status', 'listing_type_id',
                 'category_id', 'permalink', 'seller_custom_field', 'shipping',
-                'pictures', 'video_id', 'attributes', 'last_updated',
+                'pictures', 'video_id', 'attributes', 'date_created', 'last_updated',
             ].join(',');
 
             const rows: any[] = [];
             const nowIso = new Date().toISOString();
+
+            // Helper seguro para consultar fecha de ingreso real a bodega Full (últimos 180 días en ventanas de 59 días)
+            const formatYmd = (dt: Date) => dt.toISOString().slice(0, 10);
+            const nowDate = new Date();
+            const fullDateWindows: Array<{ from: string; to: string }> = [];
+            for (let w = 0; w < 3; w++) {
+                const toDt = new Date(nowDate.getTime() - w * 59 * 86400000);
+                const fromDt = new Date(toDt.getTime() - 58 * 86400000);
+                fullDateWindows.push({ from: formatYmd(fromDt), to: formatYmd(toDt) });
+            }
+
+            async function fetchFullInboundDate(invId: string): Promise<string | null> {
+                let earliest: string | null = null;
+                for (const win of fullDateWindows) {
+                    try {
+                        const qs = `seller_id=${userId}&inventory_id=${encodeURIComponent(invId)}&type=INBOUND_RECEPTION&date_from=${win.from}&date_to=${win.to}`;
+                        const res = await mlFetch(token, `/stock/fulfillment/operations/search?${qs}`);
+                        const ops: any[] = Array.isArray(res?.results) ? res.results : [];
+                        for (const op of ops) {
+                            const dt = op?.date_created || op?.created_at || null;
+                            if (dt && (!earliest || dt < earliest)) earliest = dt;
+                        }
+                        // Si ya encontramos un ingreso en la ventana reciente, igual seguimos hacia atrás para saber el más antiguo con stock
+                    } catch {
+                        // Si la ventana falla (ej. límite o sin permiso), continuar con la siguiente
+                    }
+                }
+                return earliest;
+            }
 
             for (let i = 0; i < allIds.length; i += 8) {
                 const chunk = allIds.slice(i, i + 8);
@@ -225,9 +267,16 @@ Deno.serve(async (req: Request) => {
                         : null;
                     const finalProdId = matchedProdId ?? existingProdMap.get(String(it.id)) ?? null;
                     const precio = Number(it.price || 0);
+                    const logisticType = it.shipping?.logistic_type || null;
+                    const inventoryId = it.inventory_id || null;
                     rows.push({
                         ml_item_id: it.id,
                         user_product_id: it.user_product_id || null,
+                        inventory_id: inventoryId,
+                        logistic_type: logisticType,
+                        stock_full: 0,
+                        full_no_disponible: 0,
+                        full_fecha_ingreso: null,
                         producto_id: finalProdId,
                         seller_sku: rawSku ? String(rawSku).trim() : null,
                         titulo: String(it.title || ''),
@@ -243,9 +292,45 @@ Deno.serve(async (req: Request) => {
                         tiene_video: Boolean(it.video_id),
                         permalink: it.permalink || null,
                         comision_estimada: Math.round(precio * 0.16),
+                        ml_created_at: it.date_created || null,
                         ml_updated_at: it.last_updated || null,
                         synced_at: nowIso,
                     });
+                }
+            }
+
+            // Enriquecer con stock real de bodega Full y fecha de ingreso a Full (deduplicado por inventory_id)
+            const fullInvIds = Array.from(new Set(
+                rows
+                    .filter((r) => r.logistic_type === 'fulfillment' && r.inventory_id)
+                    .map((r) => String(r.inventory_id))
+            ));
+            const fullStockMap = new Map<string, { avail: number; notAvail: number; inbound: string | null }>();
+            for (let i = 0; i < fullInvIds.length; i += 6) {
+                const batch = fullInvIds.slice(i, i + 6);
+                await Promise.all(batch.map(async (invId) => {
+                    try {
+                        const st = await mlFetch(token, `/inventories/${encodeURIComponent(invId)}/stock/fulfillment`);
+                        const avail = Number(st?.available_quantity ?? 0);
+                        const notAvail = Number(st?.not_available_quantity ?? Math.max(0, Number(st?.total ?? 0) - avail));
+                        const inbound = avail > 0 ? await fetchFullInboundDate(invId) : null;
+                        fullStockMap.set(invId, { avail, notAvail, inbound });
+                    } catch {
+                        // Mantener defaults si el endpoint falla para ese inventario
+                    }
+                }));
+            }
+            for (const r of rows) {
+                if (r.logistic_type === 'fulfillment' && r.inventory_id) {
+                    const info = fullStockMap.get(String(r.inventory_id));
+                    if (info) {
+                        r.stock_full = info.avail;
+                        r.full_no_disponible = info.notAvail;
+                        r.full_fecha_ingreso = info.inbound;
+                    } else {
+                        // Si la API de inventories no devolvió dato, usar stock_ml como referencia temporal
+                        r.stock_full = r.stock_ml;
+                    }
                 }
             }
 
@@ -258,7 +343,64 @@ Deno.serve(async (req: Request) => {
 
             await admin.from('ml_config').update({ last_sync_at: nowIso, updated_at: nowIso }).eq('id', 1);
 
-            return json({ ok: true, synced: rows.length, last_sync_at: nowIso });
+            const fullCount = rows.filter((r) => r.logistic_type === 'fulfillment' && r.stock_full > 0).length;
+            return json({ ok: true, synced: rows.length, full_items: fullCount, full_inventories: fullInvIds.length, last_sync_at: nowIso });
+        }
+
+        if (action === 'sync_orders') {
+            const limit = Math.min(Math.max(Number(body?.limit || 50), 1), 50);
+            const ordersPage = await mlFetch(
+                token,
+                `/orders/search?seller=${userId}&sort=date_desc&limit=${limit}`
+            );
+            const rawOrders: any[] = Array.isArray(ordersPage?.results) ? ordersPage.results : [];
+            const nowIso = new Date().toISOString();
+
+            const orderRows = rawOrders.map((o) => {
+                const itemsJson = (o.order_items || []).map((oi: any) => {
+                    const it = oi?.item || {};
+                    return {
+                        ml_item_id: it.id || null,
+                        titulo: it.title || null,
+                        seller_sku: it.seller_sku || it.seller_custom_field || null,
+                        cantidad: Number(oi?.quantity || 0),
+                        precio_unitario: Number(oi?.unit_price || 0),
+                        sale_fee: Number(oi?.sale_fee || 0),
+                    };
+                });
+                const totalBruto = Number(o.total_amount || 0);
+                const comisionMl = itemsJson.reduce(
+                    (acc: number, it: any) => acc + Number(it.sale_fee || 0) * Number(it.cantidad || 0),
+                    0
+                );
+                const costoEnvio = (o.payments || []).reduce(
+                    (acc: number, p: any) => acc + Number(p?.shipping_cost || 0),
+                    0
+                );
+                return {
+                    ml_order_id: Number(o.id),
+                    pack_id: o.pack_id ? Number(o.pack_id) : null,
+                    fecha_creacion: o.date_created || nowIso,
+                    estado: String(o.status || 'unknown'),
+                    comprador_nickname: o.buyer?.nickname || null,
+                    total_bruto: totalBruto,
+                    comision_ml: comisionMl,
+                    costo_envio: costoEnvio,
+                    neto_recibido: totalBruto - comisionMl,
+                    moneda: String(o.currency_id || 'COP'),
+                    items_json: itemsJson,
+                    synced_at: nowIso,
+                };
+            });
+
+            if (orderRows.length > 0) {
+                const { error: ordErr } = await admin
+                    .from('ml_ordenes')
+                    .upsert(orderRows, { onConflict: 'ml_order_id' });
+                if (ordErr) throw ordErr;
+            }
+
+            return json({ ok: true, synced: orderRows.length, synced_at: nowIso });
         }
 
         if (action === 'update_item') {

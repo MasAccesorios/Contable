@@ -201,6 +201,12 @@ export const MercadoLibreData = {
                 : Number(linkedProd?.costo_base || pub.costo_fifo_ref || 0);
             const stockContable = fifo ? fifo.stockTotal : null;
             const stockML = Number(pub.stock_ml || 0);
+            const esFull = pub.logistic_type === 'fulfillment';
+            const stockFull = esFull ? Number(pub.stock_full || 0) : 0;
+            const fullNoDisponible = esFull ? Number(pub.full_no_disponible || 0) : 0;
+            // Unidades a valorizar: en publicaciones Full usar stock real de Bodega Full
+            const unidadesReporte = esFull ? stockFull : stockML;
+
             const precio = Number(pub.precio || 0);
             const comision = Number(pub.comision_estimada ?? Math.round(precio * 0.16));
             const envioEst = pub.envio_gratis ? 15000 : 0;
@@ -209,14 +215,17 @@ export const MercadoLibreData = {
                 ? (utilidadEst / precio) * 100
                 : null;
 
-            const valorInventarioCosto = stockML * costoReal;
-            const valorInventarioVenta = stockML * precio;
-            const utilidadPotencialTotal = utilidadEst !== null ? stockML * utilidadEst : null;
+            const valorInventarioCosto = unidadesReporte * costoReal;
+            const valorInventarioVenta = unidadesReporte * precio;
+            const utilidadPotencialTotal = utilidadEst !== null ? unidadesReporte * utilidadEst : null;
 
-            // Antigüedad en inventario: priorizar fecha_ingreso del lote FIFO más antiguo; fallback ml_updated_at
-            const fechaBase = fifo?.fechaIngresoAntigua || pub.ml_updated_at || null;
-            const fuenteFecha = fifo?.fechaIngresoAntigua ? 'FIFO' : (pub.ml_updated_at ? 'ML' : null);
-            const diasEnInventario = daysSince(fechaBase);
+            // Antigüedad REAL en Mercado Libre FULL (NO mezclar con fecha de compra Contable)
+            const fullFechaIngreso = pub.full_fecha_ingreso || null;
+            const fechaBase = esFull ? fullFechaIngreso : (pub.ml_created_at || null);
+            const fuenteFecha = esFull
+                ? (fullFechaIngreso ? 'Full' : null)
+                : (pub.ml_created_at ? 'Pub. ML' : null);
+            const diasEnInventario = fechaBase ? daysSince(fechaBase) : null;
             const nivelBodegaje = getNivelBodegaje(diasEnInventario);
 
             const ventasRec = ventasRecientesMap.get(String(pub.ml_item_id)) || { uds: 0, ordenes: 0, ultimaFecha: null, bruto: 0 };
@@ -227,19 +236,19 @@ export const MercadoLibreData = {
             if (pub.estado === 'active' && pub.envio_gratis && precio < 60000) {
                 alertas.push({ tipo: 'danger', texto: 'Envío gratis < $60k' });
             }
-            if (utilidadEst !== null && utilidadEst < 0 && stockML > 0) {
+            if (utilidadEst !== null && utilidadEst < 0 && unidadesReporte > 0) {
                 alertas.push({ tipo: 'danger', texto: 'Margen negativo est.' });
             }
-            if (stockML > 0 && diasEnInventario !== null && diasEnInventario >= 90 && ventasRec.uds === 0) {
-                alertas.push({ tipo: 'danger', texto: `Bodegaje ${diasEnInventario}d` });
-            } else if (stockML > 0 && diasEnInventario !== null && diasEnInventario >= 60 && ventasRec.uds === 0) {
-                alertas.push({ tipo: 'warning', texto: `Lenta rotación ${diasEnInventario}d` });
+            if (esFull && stockFull > 0 && diasEnInventario !== null && diasEnInventario >= 90 && ventasRec.uds === 0) {
+                alertas.push({ tipo: 'danger', texto: `Bodegaje Full ${diasEnInventario}d` });
+            } else if (esFull && stockFull > 0 && diasEnInventario !== null && diasEnInventario >= 60 && ventasRec.uds === 0) {
+                alertas.push({ tipo: 'warning', texto: `Rotar Full ${diasEnInventario}d` });
             }
             if (pub.estado === 'paused' && stockContable !== null && stockContable > 0) {
                 alertas.push({ tipo: 'warning', texto: `Pausada c/ stock (${stockContable})` });
             }
-            if (pub.estado === 'active' && stockML > 0 && stockML <= 2) {
-                alertas.push({ tipo: 'warning', texto: `Stock bajo ML (${stockML})` });
+            if (pub.estado === 'active' && unidadesReporte > 0 && unidadesReporte <= 2) {
+                alertas.push({ tipo: 'warning', texto: `Stock bajo (${unidadesReporte})` });
             }
             if (!linkedProd) {
                 alertas.push({ tipo: 'secondary', texto: 'Sin vincular a Contable' });
@@ -256,6 +265,11 @@ export const MercadoLibreData = {
                 valorContableUnico: fifo ? fifo.valorTotalLotes : 0,
                 lotesCount: fifo ? fifo.lotesCount : 0,
                 fechaIngresoFifo: fifo?.fechaIngresoAntigua || null,
+                esFull,
+                stockFull,
+                fullNoDisponible,
+                fullFechaIngreso,
+                unidadesReporte,
                 fechaBase,
                 fuenteFecha,
                 diasEnInventario,
@@ -288,63 +302,72 @@ export const MercadoLibreData = {
     },
 
     calcularKpis(publicaciones = [], ordenes = []) {
-        const enInventario = publicaciones.filter(p => p.stockML > 0);
-        const sinStock = publicaciones.filter(p => p.stockML <= 0);
+        const fullSynced = publicaciones.some(p => p.logistic_type !== null && p.logistic_type !== undefined);
+        const enFull = publicaciones.filter(p => p.esFull && p.stockFull > 0);
+        const otrosConStock = publicaciones.filter(p => !p.esFull && p.stockML > 0);
+        // Si ya se sincronizó Full, los KPIs principales reflejan EXACTAMENTE Bodega Full; si aún no, los activos con stock
+        const base = fullSynced ? enFull : publicaciones.filter(p => p.stockML > 0);
+        const sinStock = publicaciones.filter(p => p.stockML <= 0 && p.stockFull <= 0);
         const pausadasConStockContable = sinStock.filter(p => p.stockContable !== null && p.stockContable > 0);
 
-        const pubConStock = enInventario.length;
-        const pubActivas = enInventario.filter(p => p.estado === 'active').length;
-        const pubPausadas = enInventario.filter(p => p.estado === 'paused').length;
+        const pubConStock = base.length;
+        const pubActivas = base.filter(p => p.estado === 'active').length;
+        const pubPausadas = base.filter(p => p.estado === 'paused').length;
 
-        const unidadesML = enInventario.reduce((acc, p) => acc + p.stockML, 0);
-        const valorCostoML = enInventario.reduce((acc, p) => acc + p.valorInventarioCosto, 0);
-        const valorVentaML = enInventario.reduce((acc, p) => acc + p.valorInventarioVenta, 0);
-        const utilidadPotencialML = enInventario.reduce(
+        const unidadesML = base.reduce((acc, p) => acc + p.unidadesReporte, 0);
+        const unidadesNoDispFull = enFull.reduce((acc, p) => acc + p.fullNoDisponible, 0);
+        const valorCostoML = base.reduce((acc, p) => acc + p.valorInventarioCosto, 0);
+        const valorVentaML = base.reduce((acc, p) => acc + p.valorInventarioVenta, 0);
+        const utilidadPotencialML = base.reduce(
             (acc, p) => acc + (p.utilidadPotencialTotal !== null ? p.utilidadPotencialTotal : 0),
             0
         );
 
-        // Deduplicar por producto_id para mostrar el capital real en bodega (sin duplicar SKUs compartidos)
+        // Deduplicar por inventory_id (Full) o producto_id para evitar doble conteo en SKUs compartidos
         const seenProd = new Set();
         let unidadesUnicasFifo = 0;
         let valorCostoUnicoFifo = 0;
-        for (const p of enInventario) {
-            const pid = p.productoVinculado ? Number(p.productoVinculado.id) : null;
-            if (!pid || seenProd.has(pid)) continue;
-            seenProd.add(pid);
-            unidadesUnicasFifo += Number(p.stockContable || 0);
-            valorCostoUnicoFifo += Number(p.valorContableUnico || 0);
+        for (const p of base) {
+            const key = p.inventory_id ? `inv:${p.inventory_id}` : (p.productoVinculado ? `pid:${p.productoVinculado.id}` : null);
+            if (!key || seenProd.has(key)) continue;
+            seenProd.add(key);
+            unidadesUnicasFifo += Number(p.unidadesReporte || 0);
+            valorCostoUnicoFifo += Number(p.valorInventarioCosto || 0);
         }
 
-        const conMargen = enInventario.filter(p => p.margenPct !== null);
+        const conMargen = base.filter(p => p.margenPct !== null);
         const margenPromedioPct = conMargen.length > 0
             ? conMargen.reduce((acc, p) => acc + p.margenPct, 0) / conMargen.length
             : 0;
 
-        // Riesgo de bodegaje: >= 60 días en inventario (en especial >= 90d crítico)
-        const riesgoItems = enInventario.filter(p => p.diasEnInventario !== null && p.diasEnInventario >= 60);
-        const criticosItems = enInventario.filter(p => p.diasEnInventario !== null && p.diasEnInventario >= 90);
+        // Riesgo de bodegaje: >= 60 días reales en Bodega Full
+        const riesgoItems = base.filter(p => p.diasEnInventario !== null && p.diasEnInventario >= 60);
+        const criticosItems = base.filter(p => p.diasEnInventario !== null && p.diasEnInventario >= 90);
         const riesgoBodegajeCount = riesgoItems.length;
-        const riesgoBodegajeUnidades = riesgoItems.reduce((acc, p) => acc + p.stockML, 0);
+        const riesgoBodegajeUnidades = riesgoItems.reduce((acc, p) => acc + p.unidadesReporte, 0);
         const riesgoBodegajeValor = riesgoItems.reduce((acc, p) => acc + p.valorInventarioCosto, 0);
         const criticosCount = criticosItems.length;
 
-        const conAlertas = enInventario.filter(p => p.alertas.some(a => a.tipo === 'danger' || a.tipo === 'warning')).length;
-        const vinculadas = enInventario.filter(p => Boolean(p.productoVinculado)).length;
-        const vendidosHistoricos = enInventario.reduce((acc, p) => acc + Number(p.vendidos || 0), 0);
+        const conAlertas = base.filter(p => p.alertas.some(a => a.tipo === 'danger' || a.tipo === 'warning')).length;
+        const vinculadas = base.filter(p => Boolean(p.productoVinculado)).length;
+        const vendidosHistoricos = base.reduce((acc, p) => acc + Number(p.vendidos || 0), 0);
 
         const ordenesValidas = (ordenes || []).filter(o => o.estado !== 'cancelled');
         const ordenesRecientesCount = ordenesValidas.length;
         const netoOrdenesRecientes = ordenesValidas.reduce((acc, o) => acc + Number(o.neto_recibido || 0), 0);
 
         return {
+            fullSynced,
             total: publicaciones.length,
+            pubFull: enFull.length,
+            pubOtros: otrosConStock.length,
             pubConStock,
             pubActivas,
             pubPausadas,
             pubSinStock: sinStock.length,
             pausadasConStockContable: pausadasConStockContable.length,
             unidadesML,
+            unidadesNoDispFull,
             unidadesUnicasFifo,
             valorCostoML,
             valorVentaML,
@@ -364,7 +387,10 @@ export const MercadoLibreData = {
     },
 
     calcularAnalitica(publicaciones = [], ordenes = []) {
-        const enInventario = publicaciones.filter(p => p.stockML > 0);
+        const fullSynced = publicaciones.some(p => p.logistic_type !== null && p.logistic_type !== undefined);
+        const enInventario = fullSynced
+            ? publicaciones.filter(p => p.esFull && p.stockFull > 0)
+            : publicaciones.filter(p => p.stockML > 0);
         const totalValorCosto = enInventario.reduce((acc, p) => acc + p.valorInventarioCosto, 0) || 1;
 
         const buckets = [
@@ -375,10 +401,11 @@ export const MercadoLibreData = {
         ];
 
         for (const p of enInventario) {
-            const d = p.diasEnInventario ?? 0;
+            if (p.diasEnInventario === null) continue;
+            const d = p.diasEnInventario;
             const idx = d >= 90 ? 3 : d >= 60 ? 2 : d >= 30 ? 1 : 0;
             buckets[idx].count += 1;
-            buckets[idx].unidades += p.stockML;
+            buckets[idx].unidades += p.unidadesReporte;
             buckets[idx].valorCosto += p.valorInventarioCosto;
             buckets[idx].valorVenta += p.valorInventarioVenta;
         }
@@ -441,14 +468,15 @@ export const MercadoLibreData = {
         };
     },
 
-    filtrar(publicaciones = [], tab = 'inventario', query = '', filtroEstado = 'todas', sortBy = 'antiguedad_desc') {
+    filtrar(publicaciones = [], tab = 'full', query = '', filtroEstado = 'todas', sortBy = 'antiguedad_desc') {
         const q = String(query || '').trim().toLowerCase();
 
         const filtered = publicaciones.filter(p => {
-            if (tab === 'inventario' && p.stockML <= 0) return false;
-            if (tab === 'bodegaje' && (p.stockML <= 0 || p.diasEnInventario === null || p.diasEnInventario < 60)) return false;
-            if (tab === 'alertas' && (p.stockML <= 0 || p.alertas.filter(a => a.tipo !== 'secondary').length === 0)) return false;
-            if (tab === 'sin_stock' && p.stockML > 0) return false;
+            if (tab === 'full' && !(p.esFull && p.stockFull > 0)) return false;
+            if (tab === 'bodegaje' && !(p.esFull && p.stockFull > 0 && p.diasEnInventario !== null && p.diasEnInventario >= 60)) return false;
+            if (tab === 'otros' && !(!p.esFull && p.stockML > 0)) return false;
+            if (tab === 'alertas' && !(p.unidadesReporte > 0 && p.alertas.filter(a => a.tipo !== 'secondary').length > 0)) return false;
+            if (tab === 'sin_stock' && (p.stockML > 0 || p.stockFull > 0)) return false;
 
             if (filtroEstado !== 'todas' && p.estado !== filtroEstado) return false;
             if (!q) return true;
@@ -456,6 +484,7 @@ export const MercadoLibreData = {
                 String(p.ml_item_id || '').toLowerCase().includes(q) ||
                 String(p.titulo || '').toLowerCase().includes(q) ||
                 String(p.seller_sku || '').toLowerCase().includes(q) ||
+                String(p.inventory_id || '').toLowerCase().includes(q) ||
                 String(p.productoVinculado?.nombre || '').toLowerCase().includes(q)
             );
         });
@@ -463,13 +492,13 @@ export const MercadoLibreData = {
         return filtered.sort((a, b) => {
             switch (sortBy) {
                 case 'valor_desc':
-                    return (b.valorInventarioCosto - a.valorInventarioCosto) || (b.stockML - a.stockML);
+                    return (b.valorInventarioCosto - a.valorInventarioCosto) || (b.unidadesReporte - a.unidadesReporte);
                 case 'stock_desc':
-                    return (b.stockML - a.stockML) || (b.valorInventarioCosto - a.valorInventarioCosto);
+                    return (b.unidadesReporte - a.unidadesReporte) || (b.valorInventarioCosto - a.valorInventarioCosto);
                 case 'utilidad_desc':
                     return (Number(b.utilidadEst ?? -Infinity) - Number(a.utilidadEst ?? -Infinity));
                 case 'vendidos_desc':
-                    return (Number(b.vendidos || 0) - Number(a.vendidos || 0)) || (b.stockML - a.stockML);
+                    return (Number(b.vendidos || 0) - Number(a.vendidos || 0)) || (b.unidadesReporte - a.unidadesReporte);
                 case 'antiguedad_desc':
                 default:
                     return (Number(b.diasEnInventario ?? -1) - Number(a.diasEnInventario ?? -1)) || (b.valorInventarioCosto - a.valorInventarioCosto);
@@ -489,20 +518,24 @@ export const MercadoLibreData = {
         };
         const headers = [
             'MCO ID',
+            'Inventory ID',
+            'Logística',
             'Título',
             'SKU ML',
             'Producto Contable',
             'Estado',
-            'Stock ML',
+            'Unidades Full',
+            'No Disp. Full',
+            'Stock ML Total',
             'Stock Contable FIFO',
             'Costo FIFO Unit.',
-            'Valor Inv. Costo ML',
+            'Valor Inv. Costo',
             'Precio ML',
-            'Valor Inv. Venta ML',
+            'Valor Inv. Venta',
             'Utilidad Unit. Est.',
             'Margen %',
-            'Días en Inventario',
-            'Fuente Fecha',
+            'Fecha Ingreso Full',
+            'Días en Full',
             'Nivel Bodegaje',
             'Vendidos Hist.',
             'Ventas Recientes',
@@ -513,10 +546,14 @@ export const MercadoLibreData = {
         for (const p of rows) {
             lines.push([
                 p.ml_item_id,
+                p.inventory_id || '',
+                p.esFull ? 'FULL' : (p.logistic_type || 'Otro'),
                 p.titulo,
                 p.seller_sku || '',
                 p.productoVinculado?.nombre || 'Sin vincular',
                 p.estado === 'active' ? 'Activa' : 'Pausada',
+                p.esFull ? p.stockFull : 0,
+                p.esFull ? p.fullNoDisponible : 0,
                 p.stockML,
                 p.stockContable ?? '',
                 Math.round(p.costoReal || 0),
@@ -525,8 +562,8 @@ export const MercadoLibreData = {
                 Math.round(p.valorInventarioVenta || 0),
                 p.utilidadEst !== null ? Math.round(p.utilidadEst) : '',
                 p.margenPct !== null ? p.margenPct.toFixed(1) : '',
+                p.fullFechaIngreso ? formatFechaCorta(p.fullFechaIngreso) : '',
                 p.diasEnInventario ?? '',
-                p.fuenteFecha || '',
                 p.nivelBodegaje?.label || '',
                 p.vendidos || 0,
                 p.ventasRecientesUds || 0,

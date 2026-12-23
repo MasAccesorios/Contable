@@ -11,7 +11,7 @@ export const MercadoLibreModule = {
 
     state: {
         currentView: 'lista',
-        currentTab: 'inventario',
+        currentTab: 'full',
         searchQuery: '',
         filtroEstado: 'todas',
         sortBy: 'antiguedad_desc',
