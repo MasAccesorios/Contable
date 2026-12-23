@@ -55,6 +55,7 @@ const routes = {
     'cartera': () => import('../modules/cartera/cartera.js'),
     'bancos/conciliacion': () => import('../modules/bancos/conciliacion.js?v=2'),
     'bancos/detalle': () => import('../modules/bancos/detalle.js?v=2'),
+    'mercadolibre': () => import('../modules/mercadolibre/mercadolibre.js?v=1'),
     'reportes': () => import('../modules/reportes.js?v=23'),
     'configuracion': () => import('../modules/configuracion.js?v=2'),
     'auditoria': () => import('../modules/auditoria.js'),
