@@ -171,12 +171,34 @@ Deno.serve(async (req: Request) => {
                 if (offset >= total) break;
             }
 
-            // Mapa de SKU -> producto_id existente en Contable
+            // Conservar vínculos manuales ya guardados en ml_publicaciones
+            const { data: existingPubs } = await admin.from('ml_publicaciones').select('ml_item_id, producto_id');
+            const existingProdMap = new Map<string, number>();
+            for (const row of existingPubs || []) {
+                if (row.ml_item_id && row.producto_id != null) {
+                    existingProdMap.set(String(row.ml_item_id), Number(row.producto_id));
+                }
+            }
+
+            // Mapa de SKU -> producto_id existente en Contable (exacto y sin prefijo MAS)
             const { data: prods } = await admin.from('productos').select('id, sku');
             const skuMap = new Map<string, number>();
+            const skuNormMap = new Map<string, number>();
+            const dupNorm = new Set<string>();
+            const normSku = (s: string) => s.trim().toUpperCase().replace(/^MAS[-_ ]?/, '');
             for (const p of prods || []) {
-                if (p.sku) skuMap.set(String(p.sku).trim().toUpperCase(), Number(p.id));
+                if (!p.sku) continue;
+                const exact = String(p.sku).trim().toUpperCase();
+                skuMap.set(exact, Number(p.id));
+                const n = normSku(exact);
+                if (!n) continue;
+                if (skuNormMap.has(n)) {
+                    dupNorm.add(n);
+                } else {
+                    skuNormMap.set(n, Number(p.id));
+                }
             }
+            for (const d of dupNorm) skuNormMap.delete(d);
 
             const attrs = [
                 'id', 'user_product_id', 'title', 'price', 'available_quantity',
@@ -197,11 +219,16 @@ Deno.serve(async (req: Request) => {
                     if (!it?.id) continue;
                     const rawSku = getAttr(it, 'SELLER_SKU') || it.seller_custom_field || null;
                     const skuKey = rawSku ? String(rawSku).trim().toUpperCase() : '';
+                    const skuNorm = skuKey ? normSku(skuKey) : '';
+                    const matchedProdId = skuKey
+                        ? (skuMap.get(skuKey) ?? (skuNorm ? skuNormMap.get(skuNorm) : undefined) ?? null)
+                        : null;
+                    const finalProdId = matchedProdId ?? existingProdMap.get(String(it.id)) ?? null;
                     const precio = Number(it.price || 0);
                     rows.push({
                         ml_item_id: it.id,
                         user_product_id: it.user_product_id || null,
-                        producto_id: skuKey && skuMap.has(skuKey) ? skuMap.get(skuKey) : null,
+                        producto_id: finalProdId,
                         seller_sku: rawSku ? String(rawSku).trim() : null,
                         titulo: String(it.title || ''),
                         estado: String(it.status || 'active'),
