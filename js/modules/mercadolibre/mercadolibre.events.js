@@ -1,5 +1,5 @@
 // js/modules/mercadolibre/mercadolibre.events.js
-// Manejo de eventos e interacción para el módulo Mercado Libre
+// Manejo de eventos, filtros, drawer lateral, exportación y modal de edición para Mercado Libre
 
 import { escapeHtml } from '../../shared/formatters.js';
 import { MercadoLibreData } from './mercadolibre.data.js';
@@ -11,6 +11,39 @@ export const MercadoLibreEvents = {
 
         // Botón refrescar
         root.querySelector('#btn-ml-refresh')?.addEventListener('click', () => module.recargar());
+
+        // Botón exportar CSV/Excel
+        root.querySelector('#btn-ml-export')?.addEventListener('click', () => {
+            MercadoLibreData.exportarCSV(module.state.filtered, module.state.currentTab);
+        });
+
+        // Toggle Lista vs Analítica
+        const btnLista = root.querySelector('#btn-ml-view-lista');
+        const btnGrafico = root.querySelector('#btn-ml-view-grafico');
+        if (btnLista && btnGrafico) {
+            btnLista.addEventListener('click', () => {
+                module.state.currentView = 'lista';
+                btnLista.className = 'btn btn-sm btn-white bg-white shadow-xs fw-bold';
+                btnGrafico.className = 'btn btn-sm btn-light border-0 text-muted';
+                const tableEl = root.querySelector('#ml-table-container');
+                const analEl = root.querySelector('#ml-analytics-container');
+                if (analEl) analEl.style.display = 'none';
+                if (tableEl) tableEl.style.display = 'block';
+            });
+
+            btnGrafico.addEventListener('click', () => {
+                module.state.currentView = 'grafico';
+                btnGrafico.className = 'btn btn-sm btn-white bg-white shadow-xs fw-bold text-primary';
+                btnLista.className = 'btn btn-sm btn-light border-0 text-muted';
+                const tableEl = root.querySelector('#ml-table-container');
+                const analEl = root.querySelector('#ml-analytics-container');
+                if (tableEl) tableEl.style.display = 'none';
+                if (analEl) {
+                    analEl.style.display = 'block';
+                    module.renderAnalytics();
+                }
+            });
+        }
 
         // Botón sincronizar con Mercado Libre (vía Edge Function segura)
         const btnSync = root.querySelector('#btn-ml-sync');
@@ -32,24 +65,37 @@ export const MercadoLibreEvents = {
             });
         }
 
-        // Tabs
+        // Tabs (segmented control)
         root.querySelectorAll('#ml-tabs button[data-tab]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const tab = btn.dataset.tab;
                 module.state.currentTab = tab;
                 root.querySelectorAll('#ml-tabs button[data-tab]').forEach(b => {
                     b.classList.toggle('active', b.dataset.tab === tab);
-                    b.classList.toggle('fw-bold', b.dataset.tab === tab);
                 });
                 module.renderTab();
             });
         });
 
-        // Buscador
+        // Buscador con debounce ligero
         const searchInput = root.querySelector('#ml-search');
+        let searchTimer = null;
         if (searchInput) {
             searchInput.addEventListener('input', (e) => {
-                module.state.searchQuery = e.target.value;
+                const val = e.target.value;
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(() => {
+                    module.state.searchQuery = val;
+                    module.renderTab();
+                }, 150);
+            });
+        }
+
+        // Ordenamiento
+        const sortSelect = root.querySelector('#ml-sort');
+        if (sortSelect) {
+            sortSelect.addEventListener('change', (e) => {
+                module.state.sortBy = e.target.value;
                 module.renderTab();
             });
         }
@@ -63,15 +109,62 @@ export const MercadoLibreEvents = {
             });
         }
 
-        // Delegación para botón Editar
-        root.querySelector('#ml-tab-content')?.addEventListener('click', (e) => {
-            const btn = e.target.closest('.btn-ml-edit');
-            if (!btn) return;
-            const id = btn.dataset.id;
-            const item = module.state.publicaciones.find(p => p.ml_item_id === id);
+        // Delegación en la grilla (Editar, Sincronizar ventas, o clic en fila para abrir Drawer)
+        root.querySelector('#ml-tab-content')?.addEventListener('click', async (e) => {
+            const syncOrdersBtn = e.target.closest('#btn-ml-sync-orders');
+            if (syncOrdersBtn) {
+                syncOrdersBtn.disabled = true;
+                const prevHtml = syncOrdersBtn.innerHTML;
+                syncOrdersBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Sincronizando...';
+                try {
+                    const res = await MercadoLibreData.sincronizarOrdenes();
+                    alert(`Ventas sincronizadas: ${res.synced} órdenes actualizadas.`);
+                    await module.recargar();
+                } catch (err) {
+                    alert(`No se pudieron sincronizar las ventas: ${err.message}`);
+                } finally {
+                    syncOrdersBtn.disabled = false;
+                    syncOrdersBtn.innerHTML = prevHtml;
+                }
+                return;
+            }
+
+            const editBtn = e.target.closest('.btn-ml-edit');
+            if (editBtn) {
+                e.stopPropagation();
+                const id = editBtn.dataset.id;
+                const item = module.state.publicaciones.find(p => p.ml_item_id === id);
+                if (item) this.abrirModalEdicion(item, module);
+                return;
+            }
+
+            const row = e.target.closest('.ml-item-row');
+            if (row && !e.target.closest('a, button')) {
+                const id = row.dataset.id;
+                const item = module.state.publicaciones.find(p => p.ml_item_id === id);
+                if (item) module.openDrawer(item);
+            }
+        });
+
+        // Controles del Slide-Over Drawer
+        const closeDrawer = () => module.closeDrawer();
+        root.querySelector('#ml-drawer-backdrop')?.addEventListener('click', closeDrawer);
+        root.querySelector('#btn-ml-drawer-close')?.addEventListener('click', closeDrawer);
+        root.querySelector('#btn-ml-drawer-close-bottom')?.addEventListener('click', closeDrawer);
+        root.querySelector('#btn-ml-drawer-edit')?.addEventListener('click', () => {
+            const item = module.state.selectedItem;
             if (!item) return;
+            module.closeDrawer();
             this.abrirModalEdicion(item, module);
         });
+
+        if (module._escHandler) {
+            document.removeEventListener('keydown', module._escHandler);
+        }
+        module._escHandler = (e) => {
+            if (e.key === 'Escape') module.closeDrawer();
+        };
+        document.addEventListener('keydown', module._escHandler);
     },
 
     abrirModalEdicion(item, module) {
@@ -123,7 +216,7 @@ export const MercadoLibreEvents = {
                                     <option value="">— Sin vincular —</option>
                                     ${prodsOptions}
                                 </select>
-                                <div class="form-text">Este vínculo se guarda en Contable para calcular tu margen real.</div>
+                                <div class="form-text">Este vínculo se guarda en Contable para calcular tu margen real y antigüedad FIFO.</div>
                             </div>
                         </div>
                         <div class="modal-footer">
